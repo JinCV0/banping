@@ -5,15 +5,15 @@
 > - **机器上已经跑着 nginx（占着 80/443）** → 看下面的「附：已有 nginx 的机器」，不要用本目录的 compose，会抢端口。`board.hibot.ink` 就是这么上的。
 > - **干净的机器** → 按下面正文走 compose + Caddy 全自动。
 
-一台 2C2G 的机器对这个服务严重过剩：空转内存约 70 MB，上百块大屏的 SSE 长连接也涨不到 100 MB，断开后回落、不积累。真正要留意的只有磁盘（镜像约 200 MB）和 80/443 端口能不能通。
+一台 2C2G 的机器对这个服务严重过剩：实测空转 WorkingSet 约 67 MB，100 块大屏的 SSE 长连接全挂着也只到 77 MB，连接断开后回落、不积累。真正要留意的只有磁盘（镜像约 200 MB）和 80/443 端口能不能通。
 
 ## 附：已有 nginx 的机器（board.hibot.ink 的实际形态）
 
 不装 Caddy、不用 Docker（镜像在部分机房里拉不动），只跑 Node + 复用 nginx：
 
 ```bash
-# 1. 代码：git archive 打包 + scp 上传到 /srv/board（备份 → 重启 → 健康检查）
-#    重启前先 `node publish-api/tools/backup.mjs` 备份到 /var/lib/class-board/backup-<时间>.db（留最近 10 份）——
+# 1. 代码：把仓库打成 tar 包传上去（git archive + scp），然后备份库、重启、健康检查
+#    重启前会自动 `publish-api/tools/backup.mjs` 备份到 /var/lib/class-board/backup-<时间>.db（留最近 10 份）——
 #    启动时会把老库的 v1 看板快照就地升级成 v3，没有备份就只能靠每日备份回滚。
 #    或手工：git archive --format=tar -o b.tar HEAD && scp b.tar root@<vps>:/tmp/ && ssh ... 'tar -xf /tmp/b.tar -C /srv/board'
 
@@ -71,7 +71,6 @@ find /var/lib/class-board/backups -name 'publish-*.db' -mtime +14 -delete
 └── deploy/
     ├── docker-compose.yml  # app + caddy（干净机器用）
     ├── Caddyfile           # 自动 HTTPS + SSE 关缓冲
-    ├── systemd + nginx 示例  # 已有 nginx 的机器：见「附：已有 nginx 的机器」
     ├── .env                # 你填：BOARD_DOMAIN / ACME_EMAIL
     └── data/               # 卷：publish.db（唯一需要备份的东西）
 ```
@@ -113,10 +112,10 @@ sudo mkdir -p /srv/board && sudo chown $USER /srv/board
 git clone --depth 1 https://github.com/JinCV0/banping.git /srv/board
 
 # B. 从自己电脑推（没有外网 git 权限时）
-#   本机在仓库根目录执行：scp -r . <user>@<vps>:/srv/board
+#   本机执行：scp -r <仓库> <user>@<vps>:/srv/board
 ```
 
-注意：代码是用 `git archive` 打包 + scp 上传的，而不是在 VPS 上 `git pull`——服务器上的 `/srv/board` 没有 `.git` 是正常的，别再对它 `git pull`。
+注意：上面这种传法打的是提交里的内容，不是工作区——没提交的改动不会上服务器。用 `git archive` 打出来的目录里也没有 `.git`，所以别再在服务器上 `git pull`。
 
 ## 5. 填域名
 
@@ -141,13 +140,21 @@ Caddy 拿到证书后会一直续期，不用管。
 ## 7. 自检（在你自己电脑上跑）
 
 ```powershell
-cd publish-api
+cd <你 clone 的目录>/publish-api
 node tools/verify-remote.mjs https://board.example.com
 ```
 
 七项全过说明：接口、老师端页面、渲染层、静态脚本、公开契约都对；最后一项"无令牌拉看板应 401"也顺带验证了权限没漏。
 
 ## 8. 建第一个班 + 接线大屏
+
+再建个管理员，之后班级/续期/发密钥都在 `https://board.example.com/admin` 点着做：
+
+```bash
+docker compose exec board node publish-api/tools/admin.mjs add 站长
+```
+
+（systemd 直接跑的话，命令前加 `DB_PATH=/var/lib/class-board/publish.db`，工作目录 `publish-api`。口令只打印这一次，存好。）
 
 ```powershell
 node tools/demo.mjs --api https://board.example.com --days 97

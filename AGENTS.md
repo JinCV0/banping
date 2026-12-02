@@ -100,6 +100,13 @@ CI 里两个 workflow：
 
 回滚：`cp /var/lib/class-board/backup-<时间>.db <数据库路径> && systemctl restart class-board`。
 
+### 后台管理（`/admin`）
+
+- 入口 `<你的站点>/admin`。管理员是**独立账号**（`admins` 表，不是老师账号），有自己的会话（`ADMIN_SESSION_HOURS`，默认 12 小时）；管理员 token 与老师 token 互不通用。
+- 建号 / 改口令 / 停用：`node publish-api/tools/admin.mjs add|list|reset|disable|enable|delete <名字>`；线上要带 `DB_PATH=<你的库>`。**口令只打印这一次，存好。**
+- 能做的事：看班级/账号/大屏在线/到期/发布版本，续期、重置班主任口令、解绑大屏、删班（要输班级码确认）、一次发 1–50 把开通密钥。所有写操作进 `admin_audit`。
+- 新加后台接口一律 `auth: "admin"`；口令别写进仓库、README 或群公告。
+
 ## 5. 禁止
 
 - **WiX 7**：从 7 起要求接受 OMF 付费条款（`error WIX7015`）。锁 5.0.2。

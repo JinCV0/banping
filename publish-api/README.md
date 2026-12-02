@@ -116,6 +116,18 @@ node publish-api/tools/claim-key.mjs --verify CB-XXXX-XXXX-XXXX-XXXX
 | POST | `/api/v1/devices/bind` | owner | 老师手机扫码后绑定：body `{code}` → `{deviceId,screenCode,className}`；班里已有屏时 409 `DEVICE_LIMIT`（一班一屏，换屏先解除） |
 | POST | `/api/v1/devices/revoke` | owner | 解绑某块大屏：body `{deviceId}`；大屏下次请求 401，之后才能绑新屏 |
 | DELETE | `/api/v1/devices/self` | 设备 | 大屏自解绑 |
+| POST | `/api/v1/admin/login` | 公开 | 管理员登录：body `{name,password}` → `{token}`（连错 5 次按「名字+IP」锁 10 分钟） |
+| POST | `/api/v1/admin/logout` | 管理员 | 退出，token 立刻作废 |
+| GET | `/api/v1/admin/me` | 管理员 | 当前管理员 |
+| GET | `/api/v1/admin/stats` | 管理员 | 概览：班级数、账号数、在线大屏、本周发布、已到期 |
+| GET | `/api/v1/admin/classes?q=` | 管理员 | 班级列表（带班主任、人数、屏、到期、最近发布），`q` 搜班级码/班级名/班主任 |
+| GET | `/api/v1/admin/class?code=` | 管理员 | 单个班级详情：账号、大屏、快照版本、在线会话、最近审计 |
+| POST | `/api/v1/admin/class/extend` | 管理员 | 续期：body `{code,days}`（1–3650）→ `{expiresAt}` |
+| POST | `/api/v1/admin/class/reset-owner` | 管理员 | 重置班主任口令：body `{code,password?}` → 明文口令（旧会话全失效） |
+| POST | `/api/v1/admin/class/unbind` | 管理员 | 解绑这个班的大屏（`{code}`）；没有绑屏回 404 |
+| POST | `/api/v1/admin/class/delete` | 管理员 | 删班：body `{code,confirm}`，`confirm` 必须等于班级码；级联删账号/屏/会话/看板 |
+| POST | `/api/v1/admin/claim-keys` | 管理员 | 发开通密钥：body `{count}`（1–50）→ `{keys}`；没配 `CLAIM_KEY_SECRET` 回 409 |
+| GET | `/api/v1/admin/audit?limit=` | 管理员 | 最近的后台操作（谁、什么时候、动了什么） |
 
 `user.class` 是 `{ id, name, code }`，`code` 就是班主任要发给任课老师的 8 位班级码。
 
@@ -151,6 +163,38 @@ node publish-api/tools/claim-key.mjs --verify CB-XXXX-XXXX-XXXX-XXXX
 4. 解绑：老师端 `POST /api/v1/devices/revoke {deviceId}`（或旧屏自己 `DELETE /api/v1/devices/self`），大屏的 token 立刻失效（下次请求 401），回到第 1 步重新显示配对码。一班一屏，所以"换大屏"就是先解除旧屏、再扫新屏的码。
 
 `pollToken` 是用来防「别人猜中 6 位码」的：光有码只能等老师扫，拿不到 token。领码按 IP 限流（默认 5 次 / 10 分钟，`CLAIM_RATE_LIMIT` / `CLAIM_RATE_WINDOW_MINUTES`），同时待配对的大屏上限 2000（`CLAIM_PENDING_MAX`），过期未绑定的记录在下次领码时顺手清掉。
+
+## 后台管理（`/admin`）
+
+管理员**不是老师账号**：存在 `admins` 表里（口令 scrypt 加盐），有自己的会话（默认 12 小时，`ADMIN_SESSION_HOURS`），token 和老师的 token 互不通用。
+
+```bash
+# 建号：不给 --password 就随机生成 16 位，只打印这一次
+node publish-api/tools/admin.mjs add 站长
+
+node publish-api/tools/admin.mjs list                 # 看有哪些管理员、最近登录、有没有被停用
+node publish-api/tools/admin.mjs reset 站长            # 重置口令（踢掉该管理员的所有后台会话）
+node publish-api/tools/admin.mjs disable 站长          # 停用（登录直接失败，已登录的也立刻失效）
+node publish-api/tools/admin.mjs enable 站长
+node publish-api/tools/admin.mjs delete 站长           # 删号（至少要留一个能用的管理员）
+```
+
+`DB_PATH` 指向线上库才能改线上；容器里就是容器的那份库（照 `deploy/README.md` 的 `docker compose exec` 写法跑）。
+
+后台能做的事（全部写进 `admin_audit`，出错能查到是谁、什么时候动的）：
+
+| 页面上的动作 | 效果 |
+| --- | --- |
+| 概览 | 班级数、账号数、在线大屏（5 分钟内有心跳）、本周发布、已到期 |
+| 搜班级 | 按班级码 / 班级名 / 班主任名过滤 |
+| 看详情 | 班里的账号（含任课老师登录码）、大屏屏码与最后心跳、看板版本、在线会话数 |
+| 续 90 天 / 续 1 年 | 从「现在或原到期日」往后加，不会把还没过期的班缩短 |
+| 重置班主任口令 | 新口令随机生成或手填，旧会话全部失效 |
+| 解绑大屏 | 换教室/换屏用；解绑后大屏下次请求 401，等新码 |
+| 删除班级 | 要手输班级码确认；级联删账号、屏、会话、配对码、看板 —— **只给真没人用的班用** |
+| 发开通密钥 | 一次 1–50 把；服务端只存种子，拿到的密钥只显示一次，复制走 |
+
+安全边界：连错 5 次按「名字 + IP」锁 10 分钟；管理员 token 不能拿去调老师端接口，老师的也不能进后台。
 
 ## 校验
 
@@ -245,7 +289,8 @@ node tools/backup.mjs data/publish.db backups/publish-$(date +%F).db
 | `CLAIM_KEY_SECRET` | 本机 `node publish-api/tools/claim-key.mjs --init` 打印的那串 | 开通密钥的种子；不配就没人能新建班级 |
 | `LICENSE_DAYS` | 可选，默认 `365` | 建班时写进班级的服务期（天） |
 | `INVITE_HINT` | 可选，默认空 | 老师端「创建班级」页开通密钥输入框下面的提示文案（如"没有开通密钥？到小红书 26225307944 留言联系作者获取"）；留空则完全不显示。走 `GET /api/v1/service` 下发，纯文本，不做链接渲染 |
-| `DOWNLOAD_DIR` | 可选，默认 `/data/downloads` | 大屏端 msi 放哪；老师端「大屏端下载」按钮打 `/download/<文件名>`。卷要单独挂一个目录，否则容器重建后包没了 |
+| `DOWNLOAD_DIR` | 可选，默认 `<DB_PATH 所在目录>/downloads` | 大屏端 msi 放哪；老师端「大屏端下载」按钮打 `/download/<文件名>`。卷要单独挂一个目录，否则容器重建后包没了 |
+| `ADMIN_SESSION_HOURS` | 可选，默认 `12` | 后台管理员登录一次呆多久（小时）；改小 = 更频繁重新登录 |
 
 `PORT` 由平台注入，不要手填。卷挂到 `/data`（服务 → Volumes → New Volume → Mount path `/data`）。
 

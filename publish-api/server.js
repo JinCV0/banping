@@ -10,6 +10,7 @@ import { createDownloadHandler } from "./downloads.js";
 import { authRoutes } from "./routes-auth.js";
 import { boardRoutes } from "./routes-board.js";
 import { teacherRoutes } from "./routes-teachers.js";
+import { adminRoutes } from "./routes-admin.js";
 import { upgradeStoredStates } from "./migrate.js";
 
 export function createServer(overrides = {}) {
@@ -36,6 +37,7 @@ export function createServer(overrides = {}) {
     ...authRoutes({ config }),
     ...teacherRoutes({ config }),
     ...boardRoutes({ config, schema }),
+    ...adminRoutes({ config }),
   ];
   const handle = createRouter({ routes, store, config, events });
   const serve = createStaticHandler(overrides.staticOptions);

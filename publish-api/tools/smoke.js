@@ -974,6 +974,132 @@ const V1 = {
   );
 }
 
+// ---- 后台管理：建管理员 → 登录 → 看班级 → 续期 → 发密钥 → 重置口令 → 删班 → 审计 ----
+{
+  const { createAdmin, setAdminDisabled } = await import("../admin.js");
+  await withServer({ licenseDays: 90 }, async (app, autoBase) => {
+    const admin = createAdmin(app.store, { name: "站长", password: "admin-pass-12345" });
+    check("建管理员返回一次性口令", admin.name === "站长" && admin.password === "admin-pass-12345");
+
+    const anon = await call(autoBase, "GET", "/api/v1/admin/stats");
+    check("没登录进不了后台 401", anon.status === 401 && anon.body.error.code === "ADMIN_UNAUTHORIZED", anon.body);
+
+    const badLogin = await call(autoBase, "POST", "/api/v1/admin/login", { body: { name: "站长", password: "wrong-pass" } });
+    check("口令错 401", badLogin.status === 401, badLogin.body);
+
+    const login = await call(autoBase, "POST", "/api/v1/admin/login", {
+      body: { name: "站长", password: "admin-pass-12345" },
+    });
+    const adminToken = login.body.token;
+    check("管理员登录成功", login.status === 200 && typeof adminToken === "string", login.body);
+
+    // 身份隔离：后台 token 不能当老师用，反之亦然
+    const crossed = await call(autoBase, "GET", "/api/v1/me", { token: adminToken });
+    check("后台 token 不能当老师端 token 用", crossed.status === 401, crossed.body);
+
+    // 建一个班给后台管
+    const claimed = await call(autoBase, "POST", "/api/v1/class/claim", {
+      body: { className: "后台测试班", ownerName: "赵老师", password: "owner-pass-1", claimKey: CLAIM_KEY },
+    });
+    const classCode = claimed.body.user?.class?.code;
+    check("先建一个班", claimed.status === 201 && /^\d{8}$/.test(classCode), claimed.body);
+
+    const stats = await call(autoBase, "GET", "/api/v1/admin/stats", { token: adminToken });
+    check("后台概览：1 个班、未绑屏", stats.body.classes === 1 && stats.body.noDevice === 1, stats.body);
+
+    const list = await call(autoBase, "GET", "/api/v1/admin/classes", { token: adminToken });
+    check(
+      "班级列表带班主任与服务期",
+      list.body.classes.length === 1 && list.body.classes[0].ownerName === "赵老师" && list.body.classes[0].expiresAt > Date.now(),
+      list.body.classes?.[0],
+    );
+
+    const detail = await call(autoBase, "GET", `/api/v1/admin/class?code=${classCode}`, { token: adminToken });
+    check("班级详情：账号与快照都在", detail.body.people.length === 1 && detail.body.class.code === classCode, detail.body.class);
+
+    const extend = await call(autoBase, "POST", "/api/v1/admin/class/extend", {
+      token: adminToken,
+      body: { code: classCode, days: 30 },
+    });
+    check("续期 30 天成功", extend.status === 200 && extend.body.expiresAt > list.body.classes[0].expiresAt, extend.body);
+
+    const badDays = await call(autoBase, "POST", "/api/v1/admin/class/extend", {
+      token: adminToken,
+      body: { code: classCode, days: 0 },
+    });
+    check("续期天数为 0 被拒 400", badDays.status === 400, badDays.body);
+
+    const keys = await call(autoBase, "POST", "/api/v1/admin/claim-keys", { token: adminToken, body: { count: 3 } });
+    check("后台发 3 把开通密钥且都能验过", keys.body.keys?.length === 3 && keys.body.keys.every((key) => verifyClaimKey(key, CLAIM_SECRET).ok), keys.body);
+
+    const unbindEmpty = await call(autoBase, "POST", "/api/v1/admin/class/unbind", {
+      token: adminToken,
+      body: { code: classCode },
+    });
+    check("没绑屏时解绑回 404", unbindEmpty.status === 404 && unbindEmpty.body.error.code === "NO_DEVICE", unbindEmpty.body);
+
+    const reset = await call(autoBase, "POST", "/api/v1/admin/class/reset-owner", {
+      token: adminToken,
+      body: { code: classCode },
+    });
+    check("重置班主任口令返回新口令", reset.status === 200 && typeof reset.body.password === "string" && reset.body.password.length >= 6, reset.body);
+
+    const oldLogin = await call(autoBase, "POST", "/api/v1/auth/login", { body: { classCode, password: "owner-pass-1" } });
+    const newLogin = await call(autoBase, "POST", "/api/v1/auth/login", { body: { classCode, password: reset.body.password } });
+    check("旧口令失效、新口令能登", oldLogin.status === 401 && newLogin.status === 200, { old: oldLogin.status, now: newLogin.status });
+
+    const wrongConfirm = await call(autoBase, "POST", "/api/v1/admin/class/delete", {
+      token: adminToken,
+      body: { code: classCode, confirm: "00000000" },
+    });
+    check("删班确认码不对 400", wrongConfirm.status === 400 && wrongConfirm.body.error.code === "CONFIRM_MISMATCH", wrongConfirm.body);
+
+    const deleted = await call(autoBase, "POST", "/api/v1/admin/class/delete", {
+      token: adminToken,
+      body: { code: classCode, confirm: classCode },
+    });
+    const after = await call(autoBase, "GET", "/api/v1/admin/classes", { token: adminToken });
+    const gone = await call(autoBase, "POST", "/api/v1/auth/login", { body: { classCode, password: reset.body.password } });
+    check("删班后列表空了、班级也登不上", deleted.status === 200 && after.body.classes.length === 0 && gone.status >= 400, {
+      deleted: deleted.body,
+      left: after.body.classes.length,
+    });
+
+    const auditLog = await call(autoBase, "GET", "/api/v1/admin/audit", { token: adminToken });
+    const actions = (auditLog.body.entries || []).map((row) => row.action);
+    check(
+      "写操作都留了审计",
+      ["class.extend", "class.reset-owner", "class.delete", "claim.generate"].every((name) => actions.includes(name)),
+      actions,
+    );
+
+    const logout = await call(autoBase, "POST", "/api/v1/admin/logout", { token: adminToken });
+    const afterLogout = await call(autoBase, "GET", "/api/v1/admin/me", { token: adminToken });
+    check("退出后 token 立刻失效", logout.status === 200 && afterLogout.status === 401, afterLogout.body);
+
+    setAdminDisabled(app.store, admin.id, true);
+    const disabledLogin = await call(autoBase, "POST", "/api/v1/admin/login", {
+      body: { name: "站长", password: "admin-pass-12345" },
+    });
+    check("停用的管理员登不进来", disabledLogin.status === 401, disabledLogin.body);
+  });
+
+  // 登录限流：连续错 5 次后锁住（按名字+IP）
+  await withServer({}, async (app, limitBase) => {
+    const { createAdmin: makeAdmin } = await import("../admin.js");
+    makeAdmin(app.store, { name: "限流", password: "limit-pass-123" });
+    let last = null;
+    for (let i = 0; i < 6; i += 1) {
+      last = await call(limitBase, "POST", "/api/v1/admin/login", { body: { name: "限流", password: "nope" } });
+    }
+    check("连错 6 次后 429 锁住", last.status === 429 && last.body.error.code === "LOGIN_LOCKED", last.body);
+    const correctButLocked = await call(limitBase, "POST", "/api/v1/admin/login", {
+      body: { name: "限流", password: "limit-pass-123" },
+    });
+    check("锁住期间口令对也进不去", correctButLocked.status === 429, correctButLocked.body);
+  });
+}
+
 
 const failed = results.filter((item) => !item.ok);
 console.log(`\n${results.length - failed.length}/${results.length} 通过`);

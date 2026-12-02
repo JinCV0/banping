@@ -38,16 +38,26 @@ export function createStaticHandler({ publicDir = path.join(HERE, "public"), boa
       rel = rel.slice("/board".length) || "/";
     }
     if (rel === "/" || rel === "") rel = "/index.html";
+    // 目录当首页：/admin 与 /admin/ 都能开到 /admin/index.html
+    if (rel.endsWith("/")) rel += "index.html";
 
-    const file = inside(root, rel);
-    if (!file) return false;
+    const candidates = [rel];
+    if (!path.extname(rel)) candidates.push(`${rel}/index.html`);
 
-    let buf;
-    try {
-      buf = await readFile(file);
-    } catch {
-      return false; // 没有这个文件就交给路由去回 404
+    let file = null;
+    let buf = null;
+    for (const candidate of candidates) {
+      const resolved = inside(root, candidate);
+      if (!resolved) continue;
+      try {
+        buf = await readFile(resolved);
+        file = resolved;
+        break;
+      } catch {
+        // 试下一个候选；都不行就交给路由去回 404
+      }
     }
+    if (!file) return false;
 
     res.writeHead(200, {
       "content-type": MIME[path.extname(file).toLowerCase()] ?? "application/octet-stream",

@@ -80,6 +80,33 @@ CREATE TABLE IF NOT EXISTS snapshots (
   updated_at  INTEGER NOT NULL,
   updated_by  TEXT NOT NULL
 );
+-- 后台管理员：与老师/设备两套身份完全隔离（自己的会话表，踢老师会话不影响后台）
+CREATE TABLE IF NOT EXISTS admins (
+  id            TEXT PRIMARY KEY,
+  name          TEXT NOT NULL UNIQUE,  -- 登录名
+  salt          TEXT NOT NULL,
+  hash          TEXT NOT NULL,         -- scrypt(口令, salt)
+  created_at    INTEGER NOT NULL,
+  last_login_at INTEGER,
+  disabled_at   INTEGER                -- 停用后不能再登录，会话也在校验时失效
+);
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  token       TEXT PRIMARY KEY,
+  admin_id    TEXT NOT NULL,
+  created_at  INTEGER NOT NULL,
+  expires_at  INTEGER NOT NULL
+);
+-- 审计：后台每一个写操作都留一条，出问题能查是谁在什么时候动的
+CREATE TABLE IF NOT EXISTS admin_audit (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  at         INTEGER NOT NULL,
+  admin_id   TEXT,
+  admin_name TEXT,
+  action     TEXT NOT NULL,
+  target     TEXT,
+  detail     TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_admin_audit_at ON admin_audit (at);
 `;
 
 /** 老库升级：CREATE TABLE IF NOT EXISTS 不会给已存在的表加列，这里补一次 */
@@ -183,6 +210,23 @@ export function openStore(dbPath) {
           WHERE expires_at IS NULL`,
       ).run(span, now, span, now, grace),
     setExpiry: (id, expiresAt) => stmt("UPDATE classes SET expires_at = ? WHERE id = ?").run(expiresAt, id),
+    // 后台用：一次取全部班级 + 班主任 + 人数 + 屏 + 发布概况，避免 N+1
+    listAll: () =>
+      stmt(
+        `SELECT c.id, c.code, c.name, c.created_at AS createdAt, c.expires_at AS expiresAt,
+                c.claim_uid AS claimUid,
+                u.name AS ownerName,
+                (SELECT COUNT(*) FROM users x WHERE x.class_id = c.id) AS people,
+                (SELECT COUNT(*) FROM users x WHERE x.class_id = c.id AND x.role = 'member') AS members,
+                (SELECT COUNT(*) FROM devices d WHERE d.class_id = c.id) AS devices,
+                (SELECT MAX(d.last_seen) FROM devices d WHERE d.class_id = c.id) AS lastSeen,
+                s.revision, s.updated_at AS updatedAt
+           FROM classes c
+           LEFT JOIN users u ON u.class_id = c.id AND u.role = 'owner'
+           LEFT JOIN snapshots s ON s.class_id = c.id
+          ORDER BY c.created_at DESC`,
+      ).all(),
+    remove: (id) => stmt("DELETE FROM classes WHERE id = ?").run(id),
   };
 
   const users = {
@@ -204,6 +248,9 @@ export function openStore(dbPath) {
         `INSERT INTO users (id, class_id, name, role, subject, salt, hash, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(id, classId, name, role, subject ?? null, salt ?? null, hash ?? null, createdAt),
+    // 后台重置班主任口令 / 删班级联用
+    setPassword: (id, salt, hash) => stmt("UPDATE users SET salt = ?, hash = ? WHERE id = ?").run(salt, hash, id),
+    removeByClass: (classId) => stmt("DELETE FROM users WHERE class_id = ?").run(classId),
   };
 
   const sessions = {
@@ -215,6 +262,11 @@ export function openStore(dbPath) {
          WHERE s.token = ? AND s.expires_at > ?`,
       ).get(token, now) || null,
     purgeExpired: (now) => stmt("DELETE FROM sessions WHERE expires_at <= ?").run(now),
+    // 后台删班/踢下线：一个班的老师会话一起清掉
+    removeByClass: (classId) =>
+      stmt("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE class_id = ?)").run(classId),
+    countByClass: (classId) =>
+      stmt("SELECT COUNT(*) AS n FROM sessions WHERE user_id IN (SELECT id FROM users WHERE class_id = ?)").get(classId).n,
   };
 
   const loginCodes = {
@@ -228,6 +280,7 @@ export function openStore(dbPath) {
     revokeByUser: (userId, at) =>
       stmt("UPDATE login_codes SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL").run(at, userId),
     touch: (code, at) => stmt("UPDATE login_codes SET last_used_at = ? WHERE code = ?").run(at, code),
+    removeByClass: (classId) => stmt("DELETE FROM login_codes WHERE class_id = ?").run(classId),
   };
 
   // 配对认领：大屏 POST /devices/claim 领一个码 → 老师手机扫码 POST /devices/bind →
@@ -260,6 +313,12 @@ export function openStore(dbPath) {
     removeByDevice: (deviceId) => stmt("DELETE FROM pair_claims WHERE device_id = ?").run(deviceId),
     purgeExpired: (now) =>
       stmt("DELETE FROM pair_claims WHERE expires_at <= ? AND bound_at IS NULL").run(now),
+    removeByClass: (classId) =>
+      stmt(
+        `DELETE FROM pair_claims
+          WHERE class_id = ?
+             OR device_id IN (SELECT id FROM devices WHERE class_id = ?)`,
+      ).run(classId, classId),
   };
 
   const devices = {
@@ -282,6 +341,7 @@ export function openStore(dbPath) {
       ).run(id, classId, name ?? null, token, screenCode ?? null, createdAt),
     touch: (id, at) => stmt("UPDATE devices SET last_seen = ? WHERE id = ?").run(at, id),
     remove: (id) => stmt("DELETE FROM devices WHERE id = ?").run(id),
+    removeByClass: (classId) => stmt("DELETE FROM devices WHERE class_id = ?").run(classId),
   };
 
   const snapshots = {
@@ -320,7 +380,65 @@ export function openStore(dbPath) {
            updated_at = excluded.updated_at,
            updated_by = excluded.updated_by`,
       ).run(classId, revision, JSON.stringify(state), updatedAt, updatedBy),
+    remove: (classId) => stmt("DELETE FROM snapshots WHERE class_id = ?").run(classId),
   };
 
-  return { classes, users, sessions, loginCodes, pairClaims, devices, snapshots, close: () => db.close() };
+  // 后台管理员与它的会话、审计。与老师那套 sessions 表互不相干。
+  const admins = {
+    byName: (name) => stmt("SELECT * FROM admins WHERE name = ?").get(name) || null,
+    byId: (id) => stmt("SELECT * FROM admins WHERE id = ?").get(id) || null,
+    list: () =>
+      stmt(
+        `SELECT id, name, created_at AS createdAt, last_login_at AS lastLoginAt, disabled_at AS disabledAt
+           FROM admins ORDER BY created_at`,
+      ).all(),
+    create: ({ id, name, salt, hash, createdAt }) =>
+      stmt("INSERT INTO admins (id, name, salt, hash, created_at) VALUES (?, ?, ?, ?, ?)")
+        .run(id, name, salt, hash, createdAt),
+    setPassword: (id, salt, hash) => stmt("UPDATE admins SET salt = ?, hash = ? WHERE id = ?").run(salt, hash, id),
+    setDisabled: (id, at) => stmt("UPDATE admins SET disabled_at = ? WHERE id = ?").run(at ?? null, id),
+    touchLogin: (id, at) => stmt("UPDATE admins SET last_login_at = ? WHERE id = ?").run(at, id),
+    remove: (id) => stmt("DELETE FROM admins WHERE id = ?").run(id),
+  };
+
+  const adminSessions = {
+    create: ({ token, adminId, createdAt, expiresAt }) =>
+      stmt("INSERT INTO admin_sessions (token, admin_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
+        .run(token, adminId, createdAt, expiresAt),
+    // 停用的管理员即使会话没过期也不算数：把 disabled_at 一起查出来给上层判断
+    adminByToken: (token, now) =>
+      stmt(
+        `SELECT a.*, s.expires_at AS session_expires_at
+           FROM admin_sessions s JOIN admins a ON a.id = s.admin_id
+          WHERE s.token = ? AND s.expires_at > ?`,
+      ).get(token, now) || null,
+    remove: (token) => stmt("DELETE FROM admin_sessions WHERE token = ?").run(token),
+    removeByAdmin: (adminId) => stmt("DELETE FROM admin_sessions WHERE admin_id = ?").run(adminId),
+    purgeExpired: (now) => stmt("DELETE FROM admin_sessions WHERE expires_at <= ?").run(now),
+  };
+
+  const audit = {
+    add: ({ at, adminId, adminName, action, target, detail }) =>
+      stmt("INSERT INTO admin_audit (at, admin_id, admin_name, action, target, detail) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(at, adminId ?? null, adminName ?? null, action, target ?? null, detail ?? null),
+    recent: (limit = 50) =>
+      stmt("SELECT * FROM admin_audit ORDER BY id DESC LIMIT ?").all(limit),
+    byTarget: (target, limit = 50) =>
+      stmt("SELECT * FROM admin_audit WHERE target = ? ORDER BY id DESC LIMIT ?").all(target, limit),
+  };
+
+  // 多表一起改（删班级）用：中途失败整体回滚，不留半截数据
+  const transaction = (fn) => {
+    db.exec("BEGIN");
+    try {
+      const result = fn();
+      db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  };
+
+  return { classes, users, sessions, loginCodes, pairClaims, devices, snapshots, admins, adminSessions, audit, transaction, close: () => db.close() };
 }

@@ -35,6 +35,8 @@ export function loadConfig(env = process.env) {
     inviteHint: (env.INVITE_HINT || "").trim(),
     // 老师端会话：默认一周，够一个教学周不用反复登录
     sessionTtlMs: Number(env.SESSION_TTL_HOURS || 168) * HOUR,
+    // 后台管理员会话：默认 12 小时，一天一登，别在共用电脑上留太久
+    adminSessionTtlMs: Number(env.ADMIN_SESSION_HOURS || 12) * HOUR,
     // 大屏配对认领（claim）的有效期：默认 10 分钟。
     // 方向是"大屏显示码、老师手机扫码"，所以这 10 分钟是给老师找手机、扫码、登录用的。
     pairTtlMs: Number(env.CLAIM_TTL_MINUTES || env.PAIR_TTL_MINUTES || 10) * 60 * 1000,

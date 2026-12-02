@@ -1,6 +1,7 @@
 // 极简路由：静态路径 + JSON body + 统一错误。没有框架，也没有中间件栈。
 import { ApiError, notFound } from "./errors.js";
 import { resolvePrincipal } from "./auth.js";
+import { resolveAdmin } from "./admin.js";
 
 function sendJson(res, status, payload) {
   const body = JSON.stringify(payload);
@@ -61,7 +62,9 @@ export function createRouter({ routes, store, config, events }) {
     }
 
     try {
-      const principal = route.auth === "none" ? null : resolvePrincipal(store, req, config.now());
+      const needsPrincipal = route.auth && route.auth !== "none" && route.auth !== "admin";
+      const principal = needsPrincipal ? resolvePrincipal(store, req, config.now()) : null;
+      const adminAuth = route.auth === "admin" ? resolveAdmin(store, req, config.now()) : null;
       if (route.auth === "user" && principal?.kind !== "user") {
         throw new ApiError(401, "UNAUTHORIZED", "请先登录");
       }
@@ -70,6 +73,9 @@ export function createRouter({ routes, store, config, events }) {
       }
       if (route.auth === "any" && !principal) {
         throw new ApiError(401, "UNAUTHORIZED", "未登录或设备未配对");
+      }
+      if (route.auth === "admin" && !adminAuth) {
+        throw new ApiError(401, "ADMIN_UNAUTHORIZED", "后台没登录或会话过期");
       }
 
       const body = req.method === "GET" ? {} : await readBody(req, config.maxBodyBytes);
@@ -83,6 +89,8 @@ export function createRouter({ routes, store, config, events }) {
         events,
         user: principal?.kind === "user" ? principal.user : null,
         device: principal?.kind === "device" ? principal.device : null,
+        admin: adminAuth?.admin ?? null,
+        adminToken: adminAuth?.token ?? null,
         sendJson,
       });
     } catch (error) {

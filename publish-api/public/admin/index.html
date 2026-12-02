@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>班屏 · 后台</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+  <!-- 登录 -->
+  <section class="login-screen" id="login">
+    <form class="login-card" id="login-form" autocomplete="on">
+      <h1>后台管理</h1>
+      <p class="sub">班屏 · 只给站点管理员用</p>
+      <label class="fld"><span>名字</span>
+        <input name="name" id="login-name" required autocomplete="username" placeholder="管理员名字">
+      </label>
+      <label class="fld"><span>口令</span>
+        <input name="password" id="login-password" type="password" required autocomplete="current-password" placeholder="管理员口令">
+      </label>
+      <button class="btn wide" type="submit" id="login-submit">登录</button>
+      <p class="msg" id="login-msg"></p>
+    </form>
+  </section>
+
+  <!-- 后台 -->
+  <div class="app" id="app" hidden>
+    <header class="topbar">
+      <span class="brand">班屏 · 后台</span>
+      <span class="who" id="who"></span>
+      <button class="link" type="button" id="logout">退出</button>
+    </header>
+
+    <main class="wrap">
+      <div class="stats" id="stats"></div>
+
+      <div class="tools">
+        <input type="search" id="q" placeholder="搜班级码 / 班级名 / 班主任">
+        <button class="btn ghost" type="button" id="reload">刷新</button>
+        <button class="btn ghost" type="button" id="open-keys">发开通密钥</button>
+      </div>
+
+      <table class="table">
+        <thead>
+          <tr>
+            <th>班级码</th><th>班级</th><th>班主任</th><th>人数</th><th>大屏</th><th>到期</th><th>最近发布</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p class="hint" id="empty" hidden>没有班级。</p>
+    </main>
+  </div>
+
+  <!-- 详情抽屉 -->
+  <aside class="drawer" id="drawer" aria-hidden="true">
+    <div class="drawer-head">
+      <h2 id="drawer-title">班级</h2>
+      <button class="link" type="button" id="drawer-close" aria-label="关闭" style="background:none;border:0;font-size:20px;cursor:pointer;color:#6d7b73">×</button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </aside>
+
+  <div class="toast" id="toast"></div>
+  <script src="/admin/admin.js"></script>
+</body>
+</html>
