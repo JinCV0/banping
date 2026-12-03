@@ -81,6 +81,21 @@ window.BoardTiles = (function () {
     return tier;
   }
 
+  /*
+    逐块字号：只开放 7 档（≈1.11 倍等比），不存 px。
+    存倍率而不是像素，4K / 21:9 / 投影仪上跟着档位一起缩放，不会因为换了台屏就失衡。
+    数据里没有 fs 或值不在档位内 → 当作自动，不报错也不猜。
+  */
+  var FS_STEPS = [0.8, 0.9, 1, 1.11, 1.23, 1.37, 1.5];
+
+  function fsOf(raw) {
+    if (typeof raw !== "number" || !isFinite(raw)) return null;
+    for (var i = 0; i < FS_STEPS.length; i += 1) {
+      if (Math.abs(FS_STEPS[i] - raw) < 0.001) return FS_STEPS[i];
+    }
+    return null;
+  }
+
   function normalize(raw, cols, rows, known) {
     if (!raw || typeof raw !== "object") return null;
 
@@ -107,6 +122,8 @@ window.BoardTiles = (function () {
       size: sizeOf(raw.w, raw.h),
     };
     if (typeof raw.title === "string" && raw.title.trim()) tile.title = raw.title.trim();
+    var fs = fsOf(raw.fs);
+    if (fs !== null) tile.fs = fs;
     tile.area = areaOf(tile);
     return tile;
   }
@@ -158,6 +175,8 @@ window.BoardTiles = (function () {
     ROWS: ROWS,
     DEFAULT_TILES: DEFAULT_TILES,
     MIN: MIN,
+    FS_STEPS: FS_STEPS,
+    fsOf: fsOf,
     areaOf: areaOf,
     sizeOf: sizeOf,
     normalize: normalize,

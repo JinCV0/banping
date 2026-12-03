@@ -97,7 +97,7 @@ node publish-api/tools/claim-key.mjs --verify CB-XXXX-XXXX-XXXX-XXXX
 | 方法 | 路径 | 谁 | 作用 |
 | --- | --- | --- | --- |
 | GET | `/api/v1/health` | 公开 | 探活 |
-| GET | `/api/v1/service` | 公开 | 服务信息：`{inviteHint}`——老师端「创建班级」页那句提示（来自 `INVITE_HINT`，没配就是空串） |
+| GET | `/api/v1/service` | 公开 | 服务信息：`{inviteHint, boardVersion}`——`inviteHint` 是老师端「创建班级」页那句提示（来自 `INVITE_HINT`，没配就是空串）；`boardVersion` 是 `board-web/` 静态资源的最新 mtime（进程启动时算一次），大屏用它判断自己跑的页面要不要重载 |
 | GET/HEAD | `/download/<文件名>` | 公开 | 大屏端安装包下载（老师端右上角「大屏端下载」按钮打的就是这里）：从 `DOWNLOAD_DIR` 目录流式发 `msi`/`exe`/`zip`，支持 Range（206）与断点续传；其它后缀、目录穿越、文件不存在一律 404 |
 | POST | `/api/v1/class/claim` | 公开 | 建班（要 `claimKey`）+ 班主任会话，返回 8 位数字班级码；同一把密钥只能建一个班（二次 403） |
 | POST | `/api/v1/class/rename` | owner | 改班级名：body `{name}`（1–20 字）→ `{user}`；改完不用重新发布 |
@@ -288,6 +288,7 @@ node tools/backup.mjs data/publish.db backups/publish-$(date +%F).db
 | `HOST` | `0.0.0.0` | 容器里监听回环地址，平台健康检查连不上（`config.js` 检测到 `RAILWAY_ENVIRONMENT` 会自动兜底，但显式写更稳） |
 | `CLAIM_KEY_SECRET` | 本机 `node publish-api/tools/claim-key.mjs --init` 打印的那串 | 开通密钥的种子；不配就没人能新建班级 |
 | `LICENSE_DAYS` | 可选，默认 `365` | 建班时写进班级的服务期（天） |
+| `ADMIN_SESSION_HOURS` | 可选，默认 `12` | 后台管理员的会话时长（小时），到点要重新登录 |
 | `INVITE_HINT` | 可选，默认空 | 老师端「创建班级」页开通密钥输入框下面的提示文案（如"没有开通密钥？到小红书 26225307944 留言联系作者获取"）；留空则完全不显示。走 `GET /api/v1/service` 下发，纯文本，不做链接渲染 |
 | `DOWNLOAD_DIR` | 可选，默认 `<DB_PATH 所在目录>/downloads` | 大屏端 msi 放哪；老师端「大屏端下载」按钮打 `/download/<文件名>`。卷要单独挂一个目录，否则容器重建后包没了 |
 | `ADMIN_SESSION_HOURS` | 可选，默认 `12` | 后台管理员登录一次呆多久（小时）；改小 = 更频繁重新登录 |

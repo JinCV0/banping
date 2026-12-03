@@ -747,6 +747,31 @@ try {
   });
   rmSync(dlDir, { recursive: true, force: true });
 
+  // 18c. 逐块字号：tile.fs 只认 7 档，存得进、读得回，非法值不许过
+  const beforeFs = await call(base, "GET", "/api/v1/board/state", { token: ownerToken });
+  const fsState = beforeFs.body.state;
+  fsState.layout.tiles[0].fs = 1.37;
+  const fsPush = await call(base, "PUT", "/api/v1/board/state", { token: ownerToken, body: { state: fsState } });
+  check("带字号倍率的版面能发布", fsPush.status === 200, fsPush.body);
+  const afterFs = await call(base, "GET", "/api/v1/board/state", { token: ownerToken });
+  check("字号倍率存得进读得回", afterFs.body.state.layout.tiles[0].fs === 1.37, afterFs.body.state.layout.tiles[0]);
+
+  const badFs = afterFs.body.state;
+  badFs.layout.tiles[0].fs = 2.5; // 不在档位表里，等于"随手写的像素"
+  const badFsPush = await call(base, "PUT", "/api/v1/board/state", { token: ownerToken, body: { state: badFs } });
+  check("档位之外的字号被拒", badFsPush.status === 400, badFsPush.body);
+
+  const resetFs = afterFs.body.state;
+  delete resetFs.layout.tiles[0].fs;
+  const resetFsPush = await call(base, "PUT", "/api/v1/board/state", { token: ownerToken, body: { state: resetFs } });
+  check("删掉字号回到自动", resetFsPush.status === 200, resetFsPush.body);
+
+  check(
+    "服务信息带大屏页面版本（供大屏自己跟版）",
+    typeof serviceDefault.body.boardVersion === "string" && serviceDefault.body.boardVersion.length > 0,
+    serviceDefault.body.boardVersion,
+  );
+
   // 19. 一班一屏的老库迁移：同班重复设备在 openStore 时去重，并补上唯一索引
   const legacyPath = join(tmpdir(), `bsp-smoke-legacy-${process.pid}.db`);
   const wipeLegacy = () => {

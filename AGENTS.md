@@ -74,6 +74,8 @@ pwsh -File scripts/verify-msi.ps1 -Msi dist\班屏-<版本>.msi -Full      # 真
 - 版本号唯一来源是根目录 **`version.json`**。不要手改 `installer/BoardHost.wxs` 或 `host-m0/BoardHost.csproj` 里的版本：wxs 走 `-d ProductVersion` 注入，csproj 由 `Directory.Build.props` 读取。
 - `build-info.json` 里有版本、提交、`gitDirty`、sha256、工具版本。**`gitDirty=true` 的产物不要发。**
 - 免费方案里 **serverless 不行**：需要常驻进程 + 可写 SQLite + SSE 长连接，详见 `docs/SELF-DEPLOY.md` 第 6 节。
+- **大屏页面（`board-web/`）的改动不用发 msi**：宿主加载的是服务端页面。`GET /api/v1/service` 会带 `boardVersion`（`board-web/` 里 js/css/html/svg/json 的最新 mtime），已配对的大屏每 10 分钟或 SSE 重连时比对，变了就整页重载（`board-web/board.js` 末尾）；没配对不重载，免得刷掉配对码。
+- 逐块字号 `tile.fs` 只允许七档（`0.8/0.9/1/1.11/1.23/1.37/1.5`，`board-web/core/tiles.js` 的 `FS_STEPS`）。改这个字段要同时改三处，否则保存即丢：schema 的 `tile.fs`、`core/tiles.js` 的 `normalize`、`publish-api/public/model3.js` 的 `cleanTiles`。
 
 ## 3. 发版
 

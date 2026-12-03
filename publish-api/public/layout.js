@@ -13,6 +13,32 @@
   var stage = null;
   var presets = null;
 
+  /*
+    逐块字号：7 档 ≈1.11 倍等比，1 = 自动（跟版面档位走）。
+    只调这一个倍率，字号本身、内边距、越界收紧全在渲染层算（board-web/board.css）。
+  */
+  var FS_STEPS = [0.8, 0.9, 1, 1.11, 1.23, 1.37, 1.5];
+  /*
+    每类磁贴能调到多少，不是"能调就都放开"：
+    作业/课表/待办/通知/值日是密集文字，113% 以上就开始互相挤；
+    倒计时/点名本来就是大字卡，缩到 100% 以下反倒失去重点；
+    寄语允许略大，但再大会顶到卡片边。
+    档位之外的值（老数据/手改的 JSON）照样渲染，只是编辑器里调不过去。
+  */
+  var FS_LIMITS = {
+    homework: [0.9, 1.11],
+    timetable: [0.9, 1.11],
+    todo: [0.9, 1.11],
+    notice: [0.9, 1.11],
+    duty: [0.9, 1.11],
+    rollcall: [1, 1.5],
+    countdown: [1, 1.5],
+    quote: [0.9, 1.23],
+  };
+  var selectedId = null;
+  var fsBar = null;
+  var fsLabel = null;
+
   /* 预置布局来自服务端（和建班时写进快照的是同一份），只取一次 */
   function loadPresets(done) {
     if (presets) return done(presets);
@@ -97,7 +123,10 @@
     node.style.width = (tile.w / COLS * 100) + "%";
     node.style.height = (tile.h / ROWS * 100) + "%";
     var size = node.querySelector(".tile-size");
-    if (size) size.textContent = tile.w + "×" + tile.h;
+    if (size) {
+      var fs = fsOfTile(tile);
+      size.textContent = tile.w + "×" + tile.h + (fs === 1 ? "" : " · " + pctText(fs));
+    }
   }
 
   function cells(rect) {
@@ -119,16 +148,20 @@
   }
 
   // 拖动：pointerdown 记起点，pointermove 只改预览，pointerup 再决定提交还是回弹。
+  // 原地没动的 pointerup 当作"选中"，用来看/改这块的字号。
   function beginDrag(event, tile, node) {
     if (STATE.isMember() || event.target.closest("button, .tile-resize")) return;
     var rect = stage.getBoundingClientRect();
     var cell = cells(rect);
     var start = { x: event.clientX, y: event.clientY };
     var probe = { x: tile.x, y: tile.y, w: tile.w, h: tile.h };
+    var moved = false;
     node.setPointerCapture(event.pointerId);
     node.classList.add("is-dragging");
 
     function move(ev) {
+      if (Math.abs(ev.clientX - start.x) > 3 || Math.abs(ev.clientY - start.y) > 3) moved = true;
+      if (!moved) return;
       probe.x = clamp(tile.x + Math.round((ev.clientX - start.x) / cell.w), 1, COLS - tile.w + 1);
       probe.y = clamp(tile.y + Math.round((ev.clientY - start.y) / cell.h), 1, ROWS - tile.h + 1);
       paint(node, probe);
@@ -138,6 +171,11 @@
       node.removeEventListener("pointerup", up);
       node.removeEventListener("pointercancel", up);
       node.classList.remove("is-dragging");
+      if (!moved) {
+        paint(node, tile);
+        selectTile(tile.id);
+        return;
+      }
       dragEnd(node, tile, probe);
     }
     node.addEventListener("pointermove", move);
@@ -264,11 +302,145 @@
     return wrap;
   }
 
+  /* ---------- 逐块字号 ---------- */
+
+  function stepOf(value) {
+    /* 找到当前倍率在档位表里的位置；没有/不合法 = 自动（1） */
+    for (var i = 0; i < FS_STEPS.length; i += 1) {
+      if (Math.abs(FS_STEPS[i] - value) < 0.001) return i;
+    }
+    return -1;
+  }
+
+  function fsOfTile(item) {
+    var i = stepOf(item && item.fs);
+    return i < 0 ? 1 : FS_STEPS[i];
+  }
+
+  function fsRange(item) {
+    var block = item && item.block;
+    var range = FS_LIMITS[block] || [0.8, 1.5];
+    /* 倒计时/点名是大字卡，但格子只给 2 列时再放大就会把「天」挤出卡片，
+       所以按实际格宽收紧上限——不拦着大格子放大。 */
+    if ((block === "countdown" || block === "rollcall") && item && item.w <= 2) {
+      return [range[0], 1.23];
+    }
+    return range;
+  }
+
+  function stepsFor(item) {
+    var range = fsRange(item);
+    return FS_STEPS.filter(function (value) {
+      return value >= range[0] - 0.001 && value <= range[1] + 0.001;
+    });
+  }
+
+  function rangeText(item) {
+    var range = fsRange(item);
+    return pctText(range[0]) + "–" + pctText(range[1]);
+  }
+
+  function pctText(value) {
+    return Math.round(value * 100) + "%";
+  }
+
+  function applyFs(node, item) {
+    var fs = fsOfTile(item);
+    if (fs === 1) {
+      node.style.removeProperty("--tile-scale");
+      node.removeAttribute("data-fs");
+    } else {
+      node.style.setProperty("--tile-scale", String(fs));
+      node.setAttribute("data-fs", pctText(fs));
+    }
+    var size = node.querySelector(".tile-size");
+    if (size) size.textContent = item.w + "×" + item.h + (fs === 1 ? "" : " · " + pctText(fs));
+  }
+
+  function markSelected() {
+    if (!stage) return;
+    var nodes = stage.querySelectorAll(".tile");
+    Array.prototype.forEach.call(nodes, function (node) {
+      node.classList.toggle("is-selected", node.dataset.id === selectedId);
+    });
+    var item = currentTile();
+    var dec = fsBar ? fsBar.querySelector('[data-fs-step="-1"]') : null;
+    var inc = fsBar ? fsBar.querySelector('[data-fs-step="1"]') : null;
+    var auto = fsBar ? fsBar.querySelector('[data-fs-reset]') : null;
+    if (fsLabel) {
+      var allowed = item ? stepsFor(item) : [];
+      if (!item) fsLabel.textContent = "先点一块磁贴";
+      else if (fsOfTile(item) === 1) fsLabel.textContent = "字号：自动（可调 " + rangeText(item) + "）";
+      else if (allowed.indexOf(fsOfTile(item)) < 0)
+        fsLabel.textContent = "字号：" + pctText(fsOfTile(item)) + "（超出这块的建议范围 " + rangeText(item) + "）";
+      else fsLabel.textContent = "字号：" + pctText(fsOfTile(item)) + "（" + rangeText(item) + "）";
+    }
+    if (dec && inc && auto) {
+      var list = item ? stepsFor(item) : [];
+      var at = list.indexOf(item ? fsOfTile(item) : 1);
+      dec.disabled = !item || at === 0;
+      inc.disabled = !item || at < 0 || at >= list.length - 1;
+      auto.disabled = !item || fsOfTile(item) === 1;
+    }
+    if (fsBar) fsBar.classList.toggle("is-ready", Boolean(item));
+  }
+
+  function selectTile(id) {
+    selectedId = id;
+    markSelected();
+  }
+
+  function currentTile() {
+    return tiles().filter(function (t) { return t.id === selectedId; })[0] || null;
+  }
+
+  function setFs(value) {
+    var item = currentTile();
+    if (!item) return;
+    if (value === 1) delete item.fs;
+    else item.fs = value;
+    var node = stage ? stage.querySelector('.tile[data-id="' + item.id + '"]') : null;
+    if (node) applyFs(node, item);
+    markSelected();
+    STATE.touch();
+  }
+
+  function stepFs(delta) {
+    var item = currentTile();
+    if (!item) return;
+    var list = stepsFor(item);
+    var at = list.indexOf(fsOfTile(item));
+    if (at < 0) {
+      /* 存量值不在允许范围（常见于后来把格子改窄了）：往下先落到上限，往上不动 */
+      if (delta < 0) setFs(list[list.length - 1]);
+      return;
+    }
+    var next = Math.min(list.length - 1, Math.max(0, at + delta));
+    setFs(list[next]);
+  }
+
+  function fsRow() {
+    fsBar = FORM.el("div", "tile-fs-bar");
+    fsLabel = FORM.el("span", "tile-fs-label", "先点一块磁贴");
+    var dec = FORM.button("字小一点", function () { stepFs(-1); });
+    var inc = FORM.button("字大一点", function () { stepFs(1); });
+    var auto = FORM.button("恢复自动", function () { setFs(1); });
+    dec.dataset.fsStep = "-1";
+    inc.dataset.fsStep = "1";
+    auto.dataset.fsReset = "1";
+    fsBar.appendChild(fsLabel);
+    fsBar.appendChild(dec);
+    fsBar.appendChild(inc);
+    fsBar.appendChild(auto);
+    return fsBar;
+  }
+
   function tileNode(item) {
     var node = FORM.el("div", "tile");
     node.dataset.id = item.id;
     node.dataset.block = item.block;
     node.style.gridArea = item.y + " / " + item.x + " / span " + item.h + " / span " + item.w;
+    if (item.id === selectedId) node.classList.add("is-selected");
 
     var head = FORM.el("div", "tile-head");
     head.appendChild(FORM.el("span", "tile-title", window.MODEL3 ? MODEL3.blockTitle(item.block) : item.block));
@@ -297,6 +469,7 @@
       node.addEventListener("pointerdown", function (ev) { beginDrag(ev, item, node); });
     }
     paint(node, item);
+    applyFs(node, item);
     return node;
   }
 
@@ -377,7 +550,11 @@
     stage.appendChild(canvas);
     card.appendChild(presetRow());
     card.appendChild(stage);
-    card.appendChild(FORM.hintLine("大屏按 16:9 显示；磁贴装不下时渲染层会自己缩字/翻页。"));
+    card.appendChild(fsRow());
+    markSelected();
+    card.appendChild(
+      FORM.hintLine("大屏按 16:9 显示；磁贴装不下时渲染层会自己缩字/翻页。改完点「保存并发布」，大屏几秒内就跟着变。")
+    );
     root.appendChild(card);
   }
 

@@ -88,6 +88,11 @@
     root.setAttribute("data-size", tile.size);
     root.setAttribute("data-flip", tile.flip);
     /*
+      逐块字号只写一个倍率，真正的还原在 board.css：font-size = 档位 × --tile-scale。
+      自动收紧（is-tight/is-tighter）乘在这个倍率后面，所以调大字号之后照样会自己缩，不会顶出格子。
+    */
+    if (tile.fs && tile.fs !== 1) root.style.setProperty("--tile-scale", String(tile.fs));
+    /*
       skin 决定"这块磁贴怎么说话"，不是装饰：
         list       列表（作业）
         timeline   时间轴（课表）
@@ -261,5 +266,54 @@
   clockTimer = setInterval(tick, 1000);
   window.addEventListener("beforeunload", function () {
     if (clockTimer) clearInterval(clockTimer);
+  });
+
+  /*
+    页面自己被换掉也要能跟上
+    ---------------------------------------------------------------
+    宿主只做"数据热替换"（BOARD_APPLY），不会替你刷新页面：服务端换了 board.css / board.js
+    之后，这块屏会一直跑旧代码，直到下次关机或重新配对。教室电脑通常每天重启，所以多数
+    情况自己就好了；常开着的屏就得有人管。
+
+    做法：记下这次加载时的 boardVersion，之后每 10 分钟（以及窗口重新可见时）问一次
+    GET /api/v1/service；版本变了就整页重载。只在"已配对"时重载——未配对时屏上正挂着
+    配对码，重载会换一个新码，人刚拿手机要扫就被刷掉。
+  */
+  var versionTimer = 0;
+  var pageVersion = null;
+  var reloaded = false;
+
+  function canReload() {
+    var host = window.BOARD_HOST || null;
+    return Boolean(host && host.mode === "host" && host.paired);
+  }
+
+  function checkBoardVersion() {
+    if (reloaded || !canReload()) return;
+    fetch("/api/v1/service", { headers: { accept: "application/json" } })
+      .then(function (res) {
+        if (!res.ok) return null;
+        return res.json();
+      })
+      .then(function (info) {
+        if (!info || typeof info.boardVersion !== "string" || !info.boardVersion) return;
+        if (!pageVersion) {
+          pageVersion = info.boardVersion; // 第一次只记下基准
+          return;
+        }
+        if (info.boardVersion === pageVersion) return;
+        reloaded = true;
+        location.reload();
+      })
+      .catch(function () { /* 离线/本地 file:// 预览：安静跳过 */ });
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") checkBoardVersion();
+  });
+  setTimeout(checkBoardVersion, 3000);
+  versionTimer = setInterval(checkBoardVersion, 10 * 60 * 1000);
+  window.addEventListener("beforeunload", function () {
+    if (versionTimer) clearInterval(versionTimer);
   });
 })();

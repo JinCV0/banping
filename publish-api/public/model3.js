@@ -132,6 +132,20 @@
     return tile;
   }
 
+  /*
+    逐块字号只认这 7 档（与 board-web/core/tiles.js 的 FS_STEPS 一致）。
+    这里也必须保留它，否则老师端一保存就被白名单洗掉——之前 title/flip 就是这么丢的。
+  */
+  var FS_STEPS = [0.8, 0.9, 1, 1.11, 1.23, 1.37, 1.5];
+
+  function cleanFs(raw) {
+    if (typeof raw !== "number" || !isFinite(raw)) return null;
+    for (var i = 0; i < FS_STEPS.length; i += 1) {
+      if (Math.abs(FS_STEPS[i] - raw) < 0.001) return FS_STEPS[i];
+    }
+    return null;
+  }
+
   function cleanTiles(list) {
     var used = {};
     var out = [];
@@ -141,10 +155,13 @@
       if (!BLOCK_NAMES[src.block]) return;
       var id = tileId(src.id || src.block, used);
       used[id] = true;
-      out.push(clampTile({
+      var tile = clampTile({
         id: id, block: src.block,
         x: Number(src.x), y: Number(src.y), w: Number(src.w), h: Number(src.h),
-      }));
+      });
+      var fs = cleanFs(src.fs);
+      if (fs !== null && fs !== 1) tile.fs = fs;
+      out.push(tile);
     });
     return out;
   }

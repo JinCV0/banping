@@ -52,8 +52,12 @@ export function createRouter({ routes, store, config, events }) {
         return sendJson(res, 200, { ok: true, uptimeSec: Math.round(process.uptime()) });
       }
       if (url.pathname === "/api/v1/service" && req.method === "GET") {
-        // 部署方自定义的一句提示（官方实例：去哪领开通密钥）；没配就是空串，老师端不显示
-        return sendJson(res, 200, { inviteHint: config.inviteHint || "" });
+        // 部署方自定义的一句提示（官方实例：去哪领开通密钥）；没配就是空串，老师端不显示。
+        // boardVersion 给大屏用：线上页面换了它才知道该重载（见 board-web/board.js 末尾）。
+        return sendJson(res, 200, {
+          inviteHint: config.inviteHint || "",
+          boardVersion: config.boardVersion || "",
+        });
       }
       if (url.pathname.startsWith("/api/")) {
         return sendJson(res, 404, { error: { code: notFound().code, message: `没有这个接口：${url.pathname}` } });
