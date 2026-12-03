@@ -13,43 +13,67 @@
   function $(id) { return document.getElementById(id); }
 
   /*
-    更新通知：班主任登录后出现一次，关掉或点进去都算看过。
-    记在本机 localStorage，不占服务端字段，也不给任课老师看（他们没有布局权）。
+    更新通知弹窗：班主任登录后弹一次（任课老师没有布局权，不给看）。
+    两个出口：「知道了」= 这一版不再提；「今日不再提醒」= 今天不再提。
+    只记本机 localStorage，不占服务端字段。
   */
-  var NOTICE_KEY = "bsp.notice.fs-1";
+  var NOTICE_KEY = "bsp.notice.fs-2";
+  var NOTICE_SNOOZE_KEY = "bsp.notice.fs-2.snooze";
 
   function noticeSeen() {
     try { return Boolean(localStorage.getItem(NOTICE_KEY)); } catch (err) { return true; }
+  }
+
+  function todayKey() {
+    var d = new Date();
+    var m = String(d.getMonth() + 1).padStart(2, "0");
+    var day = String(d.getDate()).padStart(2, "0");
+    return d.getFullYear() + "-" + m + "-" + day;
+  }
+
+  function noticeSnoozedToday() {
+    try { return localStorage.getItem(NOTICE_SNOOZE_KEY) === todayKey(); } catch (err) { return false; }
   }
 
   function markNoticeSeen() {
     try { localStorage.setItem(NOTICE_KEY, "1"); } catch (err) { /* 隐私模式忽略 */ }
   }
 
+  function markNoticeSnooze() {
+    try { localStorage.setItem(NOTICE_SNOOZE_KEY, todayKey()); } catch (err) { /* 隐私模式忽略 */ }
+  }
+
+  function currentNotice() {
+    var modal = $("notice-modal");
+    return modal && !modal.hidden ? modal : null;
+  }
+
+  function hideNotice() {
+    var modal = $("notice-modal");
+    if (modal) modal.hidden = true;
+  }
+
   function paintNotice() {
-    var bar = $("notice-bar");
-    if (!bar) return;
-    bar.hidden = !STATE.user || STATE.isMember() || noticeSeen();
+    var modal = $("notice-modal");
+    if (!modal) return;
+    var due = Boolean(STATE.user) && !STATE.isMember() && !noticeSeen() && !noticeSnoozedToday();
+    modal.hidden = !due;
+    if (due) {
+      var ok = $("notice-ok");
+      if (ok) requestAnimationFrame(function () { ok.focus(); });
+    }
   }
 
   function bindNotice() {
-    var bar = $("notice-bar");
-    if (!bar) return;
-    var go = $("notice-go");
-    var close = $("notice-close");
-    if (go) {
-      go.addEventListener("click", function () {
-        markNoticeSeen();
-        bar.hidden = true;
-        switchTab("layout");
-      });
-    }
-    if (close) {
-      close.addEventListener("click", function () {
-        markNoticeSeen();
-        bar.hidden = true;
-      });
-    }
+    var ok = $("notice-ok");
+    var close = $("notice-x");
+    var snooze = $("notice-snooze");
+    if (ok) ok.addEventListener("click", function () { markNoticeSeen(); hideNotice(); });
+    if (close) close.addEventListener("click", function () { markNoticeSeen(); hideNotice(); });
+    if (snooze) snooze.addEventListener("click", function () { markNoticeSnooze(); hideNotice(); });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && currentNotice()) { markNoticeSeen(); hideNotice(); }
+    });
   }
 
   function toast(text, kind) {
@@ -142,8 +166,7 @@
     API.setToken("");
     STATE.reset();
     if (window.TEAM) TEAM.setData(null);
-    var bar = $("notice-bar");
-    if (bar) bar.hidden = true;
+    hideNotice();
     LOGIN.show();
   }
 

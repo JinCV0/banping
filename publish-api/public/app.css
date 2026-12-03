@@ -132,46 +132,104 @@ a { color: var(--brand); }
   .dl-btn.is-corner { position: fixed; top: 16px; right: 24px; z-index: 20; }
 }
 
-/* 更新通知：登录后一次性提示，关掉就不再来 */
-.notice-bar {
+
+/* 更新通知弹窗：班主任登录后一次；「知道了」这一版不再提，「今日不再提醒」只压今天 */
+.notice-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
   display: flex;
   align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(20, 32, 26, .42);
+}
+
+.notice-modal[hidden] { display: none; }
+
+.notice-card {
+  width: min(520px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  padding: 20px 24px 18px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 24px 60px rgba(20, 32, 26, .24);
+}
+
+.notice-head {
+  display: flex;
+  align-items: flex-start;
   gap: 12px;
-  padding: 9px 20px;
-  background: var(--brand-soft);
-  border-bottom: 1px solid var(--line);
-  font-size: 13px;
+  margin-bottom: 10px;
+}
+
+.notice-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 600;
   color: var(--brand);
 }
 
-.notice-bar[hidden] { display: none; }
-
-.notice-text { margin: 0; }
-
-.notice-bar .link { color: var(--brand); font-size: 13px; }
-
-.notice-go { margin-left: auto; font-weight: 600; }
-
-.notice-close { padding: 0 4px; line-height: 1; color: var(--muted); }
-
-/* 更新通知：登录后出现一次，点过或关掉就记在本机 */
-.notice-bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 9px 20px;
-  background: var(--brand-soft);
-  border-bottom: 1px solid var(--line);
-  color: var(--brand);
-  font-size: 13px;
+.notice-x {
+  margin-left: auto;
+  padding: 0 2px;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
 }
-.notice-bar[hidden] { display: none; }
-.notice-text { margin: 0; min-width: 0; }
-.notice-bar .notice-go { margin-left: auto; color: var(--brand); white-space: nowrap; }
-.notice-bar .notice-close { padding: 2px 6px; color: var(--muted); font-size: 16px; line-height: 1; }
+
+.notice-lead {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--text);
+}
+
+.notice-note {
+  margin: 0 0 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  line-height: 1.75;
+  color: var(--muted);
+}
+
+.notice-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0 0 16px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.notice-links a { color: var(--brand); }
+
+.notice-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* 页脚：登录页整页滚到底的一行署名（登录后交给弹窗声明与顶栏） */
+.site-foot {
+  padding: 8px 20px 40px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.site-foot p { margin: 0; }
+.site-foot a { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
+.site-foot[hidden] { display: none; }
+#app:not([hidden]) ~ .site-foot { display: none; }
+
 @media (max-width: 640px) {
-  .notice-bar { flex-wrap: wrap; padding: 9px 16px; }
-  .notice-bar .notice-go { margin-left: 0; }
+  .notice-modal { padding: 16px; }
+  .notice-card { padding: 18px 18px 16px; }
+  .notice-actions { flex-direction: column-reverse; }
+  .notice-actions .primary { width: 100%; }
 }
 
 /* ---------- 分段控件 ---------- */

@@ -26,7 +26,7 @@
 
 ## 装到教室电脑上
 
-从 [Releases](https://github.com/JinCV0/banping/releases) 下 `classboard-<版本>.msi` 双击装（自己打出来的叫 `班屏-<版本>.msi`，同一个东西）。自己打也行（Windows，要 .NET 8 SDK + WiX 5，`pwsh -File scripts\doctor.ps1` 先体检）：
+从 [Releases](https://github.com/JinCV0/class-board/releases) 下 `班屏-<版本>.msi` 双击装。自己打也行（Windows，要 .NET 8 SDK + WiX 5，`pwsh -File scripts\doctor.ps1` 先体检）：
 
 ```powershell
 pwsh -File scripts\build-installer.ps1 -SkipIcons   # 产物在 dist\，附 build-info.json 与 sha256
@@ -75,16 +75,21 @@ cd host-m0 && dotnet build            # 宿主 → bin/Debug/net8.0-windows/Boar
 
 部署、升级、备份见 [deploy/README.md](deploy/README.md)；接口与数据契约见 [publish-api/README.md](publish-api/README.md) 和 [docs/board-v3.md](docs/board-v3.md)；图标与命名见 [design/README.md](design/README.md)。
 
-CI 在 `.github/workflows/`：网页服务端每次 push 跑冒烟 + 容器端到端，安装包在 Windows runner 上打，推 `vX.Y.Z` tag 时自动建 Release（版本号唯一来源是 `version.json`）。
-
-接手改代码、打安装包、部署服务端（含免费方案与限时体验口径），先看 **[AGENTS.md](AGENTS.md)**。
+接手这个仓库（人或 AI）先读 [AGENTS.md](AGENTS.md)：改哪、怎么自检、怎么发版、什么不能动都在那里。CI 在 `.github/workflows/`：网页服务端每次 push 跑冒烟 + 容器端到端，安装包在 Windows runner 上打，推 `vX.Y.Z` tag 时自动建 Release（版本号唯一来源是 `version.json`）。
 
 ## 域名
 
 线上跑在 `https://board.hibot.ink/`（大屏页 `/board/`）。
 
-## 许可证
+## 版权与许可
 
 **AGPL-3.0**（见 [LICENSE](LICENSE)）。可以自由使用、修改、自建部署；如果你把改过的版本作为网络服务对外提供，需要一并开放对应的源码。
 
 之所以选 AGPL 而不是 MIT：这个项目本身就靠"托管服务"活着，AGPL 能防住"拿走代码闭源做个同款收费"，又不妨碍学校和老师自己部署。
+
+按 AGPL-3.0 第 7(b) 条，作者要求在分发或对外提供的版本里保留署名：「班屏 / ClassBoard」、作者「JinCV0」、仓库地址 https://github.com/JinCV0/banping，以及页面页脚里的版权行。完整条款见 [NOTICE](NOTICE)。要点：
+
+- **自建实例**：班级、学校内部随便用；改了也可以，但别去掉署名，也别自称官方（官方实例是 https://board.hibot.ink ）。
+- **商业使用**：AGPL 允许商业使用，但必须开源、保留署名、不得附加限制；要闭源商用，得先找作者单独取得商业许可。
+- **名称与图标**：「班屏」「ClassBoard」和图标未经许可不得用于衍生产品的名称、图标、商店条目，也不得暗示官方关系。
+- **内容与责任**：站点上的作业、通知、名单由使用者自己发布，作者不参与编辑、不审核、不背书；本项目按现状提供，不承担数据丢失或服务中断造成的损失。

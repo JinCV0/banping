@@ -7,6 +7,10 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <meta name="theme-color" content="#2f493c">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="author" content="JinCV0">
+  <meta name="copyright" content="© 2026 JinCV0 · AGPL-3.0">
+  <meta name="description" content="班屏（ClassBoard）：挂在教室大屏上的班级看板，老师端在这里发布。开源地址 github.com/JinCV0/banping">
+  <link rel="license" href="https://www.gnu.org/licenses/agpl-3.0.html">
   <title>班屏 · 老师端</title>
   <link rel="stylesheet" href="app.css">
 </head>
@@ -32,12 +36,6 @@
       <button type="button" class="link" id="logout">退出</button>
       <a class="dl-btn is-bar" href="/download/classboard-1.1.3.msi" download>大屏端下载</a>
     </header>
-
-    <div class="notice-bar" id="notice-bar" hidden>
-      <p class="notice-text">新功能：每块磁贴的字号可以单独调了——布局里点一块磁贴，再点「字大一点」。</p>
-      <button type="button" class="link notice-go" id="notice-go">去布局看看</button>
-      <button type="button" class="link notice-close" id="notice-close" aria-label="关闭">×</button>
-    </div>
 
     <div class="workspace">
       <main class="editor" id="editor">
@@ -220,6 +218,31 @@
       </div>
     </div>
   </section>
+
+  <!-- 更新通知：班主任登录后弹一次；「知道了」这一版不再提，「今日不再提醒」只压今天 -->
+  <div class="notice-modal" id="notice-modal" hidden>
+    <div class="notice-card" role="dialog" aria-modal="true" aria-labelledby="notice-title">
+      <div class="notice-head">
+        <h2 class="notice-title" id="notice-title">更新通知</h2>
+        <button type="button" class="link notice-x" id="notice-x" aria-label="关闭">×</button>
+      </div>
+      <p class="notice-lead">新功能：每块磁贴的字号可以单独调了——布局里点一块磁贴，再点「字大一点」。</p>
+      <p class="notice-note">本网站是个人作品，做好玩的，供学习和教学参考，不是商业服务：班级内容由各班级自己发布，作者不参与编辑、不审核、不背书；服务按现状提供，不保证不中断、不丢数据，重要内容请自行留档；因使用产生的损失作者不承担责任。请勿用于违法用途或侵犯他人权益。</p>
+      <p class="notice-links">
+        <span>作者：JinCV0</span>
+        <a href="https://github.com/JinCV0/banping" target="_blank" rel="noopener noreferrer">GitHub 开源仓库</a>
+        <a href="https://www.xiaohongshu.com/user/profile/26225307944" target="_blank" rel="noopener noreferrer">小红书主页</a>
+      </p>
+      <div class="notice-actions">
+        <button type="button" class="ghost" id="notice-snooze">今日不再提醒</button>
+        <button type="button" class="primary" id="notice-ok">知道了</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="site-foot" id="site-foot">
+    <p>班屏（ClassBoard）· © 2026 JinCV0 · <a href="https://github.com/JinCV0/banping" target="_blank" rel="noopener noreferrer">开源仓库</a> · AGPL-3.0</p>
+  </footer>
 
   <div class="toast" id="toast" hidden></div>
 
