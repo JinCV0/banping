@@ -12,6 +12,46 @@
 
   function $(id) { return document.getElementById(id); }
 
+  /*
+    更新通知：班主任登录后出现一次，关掉或点进去都算看过。
+    记在本机 localStorage，不占服务端字段，也不给任课老师看（他们没有布局权）。
+  */
+  var NOTICE_KEY = "bsp.notice.fs-1";
+
+  function noticeSeen() {
+    try { return Boolean(localStorage.getItem(NOTICE_KEY)); } catch (err) { return true; }
+  }
+
+  function markNoticeSeen() {
+    try { localStorage.setItem(NOTICE_KEY, "1"); } catch (err) { /* 隐私模式忽略 */ }
+  }
+
+  function paintNotice() {
+    var bar = $("notice-bar");
+    if (!bar) return;
+    bar.hidden = !STATE.user || STATE.isMember() || noticeSeen();
+  }
+
+  function bindNotice() {
+    var bar = $("notice-bar");
+    if (!bar) return;
+    var go = $("notice-go");
+    var close = $("notice-close");
+    if (go) {
+      go.addEventListener("click", function () {
+        markNoticeSeen();
+        bar.hidden = true;
+        switchTab("layout");
+      });
+    }
+    if (close) {
+      close.addEventListener("click", function () {
+        markNoticeSeen();
+        bar.hidden = true;
+      });
+    }
+  }
+
   function toast(text, kind) {
     var node = $("toast");
     if (!node) return;
@@ -102,6 +142,8 @@
     API.setToken("");
     STATE.reset();
     if (window.TEAM) TEAM.setData(null);
+    var bar = $("notice-bar");
+    if (bar) bar.hidden = true;
     LOGIN.show();
   }
 
@@ -153,6 +195,8 @@
     Array.prototype.forEach.call(document.querySelectorAll("#main-tabs .seg-btn"), function (btn) {
       btn.addEventListener("click", function () { switchTab(btn.dataset.tab); });
     });
+
+    bindNotice();
 
     $("save-btn").addEventListener("click", save);
 
@@ -210,6 +254,7 @@
     }
     LOGIN.hide();
     paintWho();
+    paintNotice();
     var btn = $("save-btn");
     if (btn) btn.textContent = STATE.isMember() ? "保存我这一科" : "保存并发布";
     var shareTab = $("tab-share");
