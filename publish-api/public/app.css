@@ -179,28 +179,49 @@ a { color: var(--brand); }
   line-height: 1;
 }
 
-.notice-lead {
-  margin: 0 0 10px;
+.notice-body {
+  margin: 2px 0 18px;
+}
+
+.notice-sec + .notice-sec {
+  margin-top: 14px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+
+.notice-label {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: var(--brand);
+}
+
+.notice-sec p {
+  margin: 0;
   font-size: 13.5px;
-  line-height: 1.7;
+  line-height: 1.75;
   color: var(--text);
 }
 
-.notice-note {
-  margin: 0 0 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-  font-size: 12.5px;
-  line-height: 1.75;
-  color: var(--muted);
+.notice-list {
+  margin: 0;
+  padding-left: 1.15em;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--text);
+}
+
+.notice-list li + li {
+  margin-top: 2px;
 }
 
 .notice-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
-  margin: 0 0 16px;
-  font-size: 12.5px;
+  gap: 4px 16px;
+  margin: 0;
+  font-size: 13px;
   color: var(--muted);
 }
 
