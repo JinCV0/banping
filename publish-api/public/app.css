@@ -1255,6 +1255,9 @@ table.tbl td input[type="time"] { padding: 5px 7px; border-radius: 8px; width: 1
   body[data-tab="layout"] .workspace { grid-template-columns: minmax(0, 1fr) 380px; }
   body[data-tab="layout"] .inspector { display: block; }
   body[data-tab="layout"] .preview-panel { display: none; }
+/* 任课老师的大屏是只读预览：没有检查器，画布占满整行 */
+body.is-member[data-tab="layout"] .workspace { grid-template-columns: minmax(0, 1fr); }
+body.is-member[data-tab="layout"] .inspector { display: none; }
 }
 /* ---------- ≤1100px：预览变弹层，编辑单列 ---------- */
 
@@ -1559,6 +1562,7 @@ body.modal-open { overflow: hidden; }
 
 /* ---- v3：磁贴布局编辑器 ---- */
 .tile-stage {
+  margin-bottom: 64px; /* 底部留白：别让最底排磁贴的缩放手柄被固定保存条压住 */
   position: relative;
   aspect-ratio: 16 / 9;
   border-radius: 12px;

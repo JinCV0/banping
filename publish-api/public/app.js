@@ -126,8 +126,8 @@
   }
 
   function switchTab(name) {
-    // 任课老师没有布局权/分享权：地址栏里带 layout 或 share 也退回今日。
-    if ((name === "layout" || name === "share") && STATE.isMember()) name = "today";
+    // 任课老师没有分享权：地址栏里带 share 退回今日；大屏是只读预览，给他看。
+    if (name === "share" && STATE.isMember()) name = "today";
     // 班主任的内容编辑都搬到「大屏」右栏了，不再有「今日」这一屏。
     if (name === "today" && !STATE.isMember()) name = "layout";
     activeTab = name;
@@ -279,17 +279,26 @@
       return;
     }
     LOGIN.hide();
+    document.body.classList.toggle("is-member", STATE.isMember());
     paintWho();
     paintNotice();
     var btn = $("save-btn");
     if (btn) btn.textContent = STATE.isMember() ? "保存我这一科" : "保存并发布";
+    // 任课老师只留「大屏 / 作业」两屏；班主任是「课表 / 班级 / 分享 / 大屏」。
     var layoutTab = $("tab-layout");
-    if (layoutTab) layoutTab.hidden = STATE.isMember();
+    if (layoutTab) layoutTab.hidden = false;
     var shareTab = $("tab-share");
     if (shareTab) shareTab.hidden = STATE.isMember();
+    var scheduleTab = $("tab-schedule");
+    if (scheduleTab) scheduleTab.hidden = STATE.isMember();
+    var classTab = $("tab-class");
+    if (classTab) classTab.hidden = STATE.isMember();
     // 班主任的「今日」内容已搬进大屏右栏，这一屏只留给任课老师。
     var todayTab = $("tab-today");
-    if (todayTab) todayTab.hidden = !STATE.isMember();
+    if (todayTab) {
+      todayTab.hidden = !STATE.isMember();
+      if (STATE.isMember()) todayTab.textContent = "作业";
+    }
     // 班主任登录后直接落在大屏页：这里才是日常要动的地方。
     if (!STATE.isMember() && !/[?&]tab=/.test(window.location.search || "")) activeTab = "layout";
     switchTab(activeTab);

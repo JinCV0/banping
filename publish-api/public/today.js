@@ -350,6 +350,12 @@
       homeworkNodes.push(FORM.el("p", "empty", "还没有科目，先去「班级」里勾选这个班开了哪些科。"));
     }
 
+    /* 任课老师只有自己这一科要管：整屏就是作业，不显示倒计时、点名、补充信息 */
+    if (STATE.isMember()) {
+      root.appendChild(markBlock(group("作业", "", homeworkNodes), "homework"));
+      return;
+    }
+
     var extras = FORM.el("div", "grid");
     extras.appendChild(markBlock(todoCard(), "todo"));
     extras.appendChild(markBlock(noticeCard(), "notice"));

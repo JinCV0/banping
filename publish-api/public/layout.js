@@ -622,8 +622,28 @@
     if (!STATE.state) return;
     if (!STATE.state.layout) STATE.state.layout = MODEL3.cleanLayout(null);
 
+    /* 任课老师只读：只看这块屏现在长什么样，不给拖拽/检查器 */
+    if (STATE.isMember()) {
+      var board = FORM.card({ title: "大屏" });
+      stage = FORM.el("div", "tile-stage");
+      live = document.createElement("iframe");
+      live.className = "board-underlay";
+      live.src = "/board/index.html";
+      live.title = "大屏预览";
+      live.setAttribute("scrolling", "no");
+      live.tabIndex = -1;
+      live.addEventListener("load", alignLive);
+      stage.appendChild(live);
+      canvas = FORM.el("div", "tile-canvas");
+      stage.appendChild(canvas);
+      board.appendChild(stage);
+      root.appendChild(board);
+      alignLive();
+      if (window.PREVIEW) PREVIEW.attach(live);
+      return;
+    }
+
     var add = FORM.button("+ 添加磁贴", picker, { ghost: false });
-    if (STATE.isMember()) return;
     var card = FORM.card({
       title: "大屏",
       desc: "12 × 8 网格。点一块磁贴，右栏改它的内容；拖它改位置，拉右下角改大小。",
