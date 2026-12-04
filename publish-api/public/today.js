@@ -159,7 +159,7 @@
     });
   }
 
-  function todoCard() {
+  function todoFields() {
     var member = STATE.isMember();
     var rows = FORM.rowsEditor("待办（每行一条）", STATE.state.today.todo || [], {
       limit: L.todoItem || 24,
@@ -173,10 +173,14 @@
         touch();
       },
     });
-    return FORM.card({ title: "今日待办", desc: "最多 6 条", nodes: [rows] });
+    return [rows];
   }
 
-  function noticeCard() {
+  function todoCard() {
+    return FORM.card({ title: "今日待办", desc: "最多 6 条", nodes: todoFields() });
+  }
+
+  function noticeFields() {
     var member = STATE.isMember();
     var notice = STATE.state.today.notice || {};
     var signInput = null;
@@ -197,20 +201,28 @@
     }, { disabled: member, placeholder: "如：班主任" });
     signInput = signField.querySelector("input");
 
-    return FORM.card({ title: "班级通知", desc: "大屏底部横条", nodes: [textField, signField] });
+    return [textField, signField];
   }
 
-  function dutyCard() {
+  function noticeCard() {
+    return FORM.card({ title: "班级通知", desc: "大屏底部横条", nodes: noticeFields() });
+  }
+
+  function dutyFields() {
     var member = STATE.isMember();
     var duty = STATE.state.today.duty || {};
     var textField = FORM.textBox("今日值日", duty.text || "", L.dutyText || 40, function (value) {
       STATE.state.today.duty = { text: value };
       touch();
     }, { disabled: member, placeholder: "如：第三组 · 李同学负责" });
-    return FORM.card({ title: "值日", desc: "一行字，别写长", nodes: [textField] });
+    return [textField];
   }
 
-  function quoteCard() {
+  function dutyCard() {
+    return FORM.card({ title: "值日", desc: "一行字，别写长", nodes: dutyFields() });
+  }
+
+  function quoteFields() {
     var member = STATE.isMember();
     var quote = STATE.state.today.quote || {};
     var signInput = null;
@@ -231,7 +243,11 @@
     }, { disabled: member, placeholder: "如：班主任" });
     signInput = signField.querySelector("input");
 
-    return FORM.card({ title: "每日寄语", desc: "大屏右下角", nodes: [textField, signField] });
+    return [textField, signField];
+  }
+
+  function quoteCard() {
+    return FORM.card({ title: "每日寄语", desc: "大屏右下角", nodes: quoteFields() });
   }
 
   function hasContent(subject) {
@@ -280,6 +296,27 @@
     return node;
   }
 
+  function homeworkEditor() {
+    var nodes = [];
+    var subjects = STATE.state.subjects || [];
+    subjects.forEach(function (subject) { nodes.push(homeworkCard(subject)); });
+    if (!nodes.length) nodes.push(FORM.el("p", "empty", "还没有科目，先去「班级」里勾选这个班开了哪些科。"));
+    return nodes;
+  }
+
+  // 检查器用：只给这一块的表单，不带卡片标题（标题由检查器自己画）。
+  function editor(block) {
+    if (STATE.isMember()) return [FORM.hintLine("只有班主任能改这块。", true)];
+    if (block === "countdown") return [countdownField(false)];
+    if (block === "todo") return todoFields();
+    if (block === "notice") return noticeFields();
+    if (block === "duty") return dutyFields();
+    if (block === "quote") return quoteFields();
+    if (block === "homework") return homeworkEditor();
+    if (block === "rollcall" && window.CALL) return [CALL.card()];
+    return [];
+  }
+
   function render(container) {
     root = container;
     root.textContent = "";
@@ -326,6 +363,8 @@
     root.appendChild(group("补充信息", "待办、通知、值日、寄语——大屏上不是作业的部分都在这", [extras]));
   }
 
-  window.TODAY = { render: render };
+  window.TODAY = { render: render, editor: editor };
 })();
+
+
 

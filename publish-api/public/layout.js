@@ -459,6 +459,7 @@
     if (fsBar) fsBar.classList.toggle("is-ready", Boolean(item));
     if (editBtn) editBtn.disabled = !item;
     if (delBtn) delBtn.disabled = !item;
+    if (window.INSPECTOR) INSPECTOR.show(item);
   }
 
   function selectTile(id) {
@@ -684,5 +685,12 @@
     root.appendChild(card);
   }
 
-  window.LAYOUT = { render: render };
+  window.LAYOUT = {
+    render: render,
+    select: selectTile,
+    remove: confirmRemove,
+    jump: contentJump,
+    selected: function () { return currentTile(); },
+  };
 })();
+

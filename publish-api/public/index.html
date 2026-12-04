@@ -27,7 +27,8 @@
         <button type="button" class="seg-btn is-on" data-tab="today">今日</button>
         <button type="button" class="seg-btn" data-tab="schedule">课表</button>
         <button type="button" class="seg-btn" data-tab="class">班级</button>
-        <button type="button" class="seg-btn" data-tab="layout" id="tab-layout" hidden>布局</button>
+        <button type="button" class="seg-btn" data-tab="share" id="tab-share" hidden>分享</button>
+        <button type="button" class="seg-btn" data-tab="layout" id="tab-layout" hidden>大屏</button>
       </nav>
       <span class="who" id="who"></span>
       <button type="button" class="link bind-hint" id="bind-hint" hidden>未绑定大屏</button>
@@ -41,6 +42,7 @@
         <section class="tabpane" data-pane="today" id="pane-today"></section>
         <section class="tabpane" data-pane="schedule" id="pane-schedule" hidden></section>
         <section class="tabpane" data-pane="class" id="pane-class" hidden></section>
+        <section class="tabpane" data-pane="share" id="pane-share" hidden></section>
         <section class="tabpane" data-pane="layout" id="pane-layout" hidden></section>
       </main>
 
@@ -57,6 +59,9 @@
         <p class="preview-note">真实渲染层，改完 0.4 秒内同步；教室大屏按 16:9 显示。</p>
         <div class="overview" id="preview-overview" hidden></div>
       </aside>
+
+      <!-- 大屏页专用：选中磁贴后在这里改内容，替代预览栏 -->
+      <aside class="inspector" id="inspector" aria-label="磁贴检查器"></aside>
     </div>
 
     <div class="savebar" id="savebar">
@@ -283,6 +288,7 @@
   <script src="share.js"></script>
   <script src="overview.js"></script>
   <script src="layout.js"></script>
+  <script src="inspector.js"></script>
   <script src="roster.js"></script>
   <script src="call.js"></script>
   <script src="bind-gate.js"></script>
@@ -290,4 +296,6 @@
   <script src="app.js"></script>
 </body>
 </html>
+
+
 

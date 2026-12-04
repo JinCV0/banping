@@ -284,22 +284,17 @@
     return section;
   }
 
-  // 任课老师现在是「班级」页的一块：上面加人，下面每人一张链接卡。
-  function card() {
-    if (STATE.isMember()) {
-      return FORM.card({
-        title: "任课老师",
-        desc: "只有班主任能加人与发链接",
-        nodes: [FORM.hintLine("你是任课老师，免登链接由班主任生成；你的链接打开即可直接进班。", true)],
-      });
-    }
+  function render(container) {
+    if (!container) return;
     dropLegacyOrder();
     var list = (window.TEAM && TEAM.data() && TEAM.data().teachers) || [];
+    container.innerHTML = "";
     var wrap = el("section", "share-section");
     wrap.appendChild(addCard());
     wrap.appendChild(roster(sortTeachers(list)));
-    return wrap;
+    container.appendChild(wrap);
   }
 
-  window.SHARE = { card: card };
+  window.SHARE = { render: render };
 })();
+

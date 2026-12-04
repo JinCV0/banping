@@ -121,15 +121,15 @@
     if (name === "today" && window.TODAY) TODAY.render(container);
     if (name === "schedule" && window.SCHEDULE) SCHEDULE.render(container);
     if (name === "class" && window.SETTINGS) SETTINGS.render(container);
+    if (name === "share" && window.SHARE) SHARE.render(container);
     if (name === "layout" && window.LAYOUT) LAYOUT.render(container);
   }
 
   function switchTab(name) {
-    // 分享已并进「班级」页：老链接 ?tab=share 仍能进来，落到班级。
-    if (name === "share") name = "class";
-    // 任课老师没有布局权：地址栏里带 layout 也退回今日，避免露出班主任才能用的入口。
-    if (name === "layout" && STATE.isMember()) name = "today";
+    // 任课老师没有布局权/分享权：地址栏里带 layout 或 share 也退回今日。
+    if ((name === "layout" || name === "share") && STATE.isMember()) name = "today";
     activeTab = name;
+    document.body.dataset.tab = name;
     if (window.history && history.replaceState) {
       try { history.replaceState(null, "", "?tab=" + name); } catch (err) { /* file:// 之类忽略 */ }
     }
@@ -283,11 +283,15 @@
     if (btn) btn.textContent = STATE.isMember() ? "保存我这一科" : "保存并发布";
     var layoutTab = $("tab-layout");
     if (layoutTab) layoutTab.hidden = STATE.isMember();
+    var shareTab = $("tab-share");
+    if (shareTab) shareTab.hidden = STATE.isMember();
+    // 班主任登录后直接落在大屏页：这里才是日常要动的地方。
+    if (!STATE.isMember() && !/[?&]tab=/.test(window.location.search || "")) activeTab = "layout";
     switchTab(activeTab);
     // 其余几屏也先按当前身份画一遍：任课老师登录后，切过去之前隐藏的旧 DOM 也不该留着可编辑控件。
-    ["today", "schedule", "class", "layout"].forEach(function (name) {
+    ["today", "schedule", "class", "share", "layout"].forEach(function (name) {
       if (name === activeTab) return;
-      if (name === "layout" && STATE.isMember()) return;
+      if ((name === "layout" || name === "share") && STATE.isMember()) return;
       renderPane(name);
     });
     paintDirty();
@@ -299,15 +303,16 @@
   }
 
   function initialTab() {
-    // 分享已并进班级：老链接里的 tab=share 落到班级。
+    // 地址栏支持 ?tab=…，不认识的组合回落到今日。
     var match = /[?&]tab=(today|schedule|class|share|layout)/.exec(window.location.search || "");
     var name = match ? match[1] : "today";
-    return name === "share" ? "class" : name;
+    return name;
   }
 
   async function start() {
     activeTab = initialTab();
     PREVIEW.init();
+    if (window.INSPECTOR) INSPECTOR.init($("inspector"));
     LOGIN.init(function (user) { boot(user); });
     bindChrome();
 
@@ -338,6 +343,9 @@
 
   document.addEventListener("DOMContentLoaded", start);
 })();
+
+
+
 
 
 

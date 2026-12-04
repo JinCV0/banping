@@ -243,7 +243,6 @@
     var grid = FORM.el("div", "grid");
     grid.appendChild(classCard());
     grid.appendChild(subjectCard());
-    if (window.SHARE) grid.appendChild(SHARE.card());
     if (window.TEAM) grid.appendChild(TEAM.devicesSection());
     if (window.ROSTER) ROSTER.render(grid);
     root.appendChild(grid);
@@ -251,4 +250,6 @@
 
   window.SETTINGS = { render: render };
 })();
+
+
 
