@@ -426,6 +426,7 @@ a { color: var(--brand); }
 }
 .card-desc {
   flex: 1;
+  min-width: 0;
   margin: 0;
   font-size: 12.5px;
   color: var(--muted);
@@ -1203,6 +1204,7 @@ table.tbl td input[type="time"] { padding: 5px 7px; border-radius: 8px; width: 1
 
 .inspector {
   display: none;
+  align-self: start;
   position: sticky;
   top: 76px;
   max-height: calc(100vh - 96px);
@@ -1287,10 +1289,28 @@ table.tbl td input[type="time"] { padding: 5px 7px; border-radius: 8px; width: 1
   .seg-btn { flex: 1; padding: 7px 6px; }
   .topbar { flex-wrap: wrap; }
   .who { flex-basis: 100%; order: 4; }
+
+  /* 窄屏没有右栏：选中磁贴时检查器变成底部抽屉 */
+  .inspector {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    z-index: 60;
+    max-height: 76vh;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -12px 40px rgba(20, 32, 26, .22);
+  }
+  body[data-tab="layout"] .inspector.is-open { display: block; }
 }
 
 @media (max-width: 560px) {
   .card { padding: 14px; border-radius: 12px; }
+  .card-head { flex-wrap: wrap; align-items: center; }
+  .card-actions { margin-left: auto; }
   .entry { grid-template-columns: 1fr; }
   .savebar { padding: 9px 12px; gap: 10px; }
   .savebar .primary { padding: 9px 14px; }
@@ -1671,6 +1691,28 @@ body.modal-open { overflow: hidden; }
 }
 .tile-fs-bar .ghost { opacity: .45; pointer-events: none; }
 .tile-fs-bar.is-ready .ghost { opacity: 1; pointer-events: auto; }
+
+/* 看板日期：不归某一块磁贴管，和配色同一行 */
+.tile-date {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.tile-date-label { font-weight: 600; }
+.tile-date input[type="date"] {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text);
+}
+.tile-date-hint { font-size: 12px; }
 
 /* 选中之后的两件事：改内容 / 删掉。没选中时按钮灰着，配上面那行「先点一块磁贴」 */
 .tile-actions {

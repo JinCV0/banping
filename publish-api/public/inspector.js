@@ -89,6 +89,8 @@
   function show(tile) {
     if (!host) return;
     build(tile || null);
+    // 窄屏里检查器是底部抽屉：选中才弹出来，取消选中就收回去。
+    host.classList.toggle("is-open", Boolean(tile));
   }
 
   function init(container) {

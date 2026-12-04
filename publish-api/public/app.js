@@ -128,6 +128,8 @@
   function switchTab(name) {
     // 任课老师没有布局权/分享权：地址栏里带 layout 或 share 也退回今日。
     if ((name === "layout" || name === "share") && STATE.isMember()) name = "today";
+    // 班主任的内容编辑都搬到「大屏」右栏了，不再有「今日」这一屏。
+    if (name === "today" && !STATE.isMember()) name = "layout";
     activeTab = name;
     document.body.dataset.tab = name;
     if (window.history && history.replaceState) {
@@ -285,6 +287,9 @@
     if (layoutTab) layoutTab.hidden = STATE.isMember();
     var shareTab = $("tab-share");
     if (shareTab) shareTab.hidden = STATE.isMember();
+    // 班主任的「今日」内容已搬进大屏右栏，这一屏只留给任课老师。
+    var todayTab = $("tab-today");
+    if (todayTab) todayTab.hidden = !STATE.isMember();
     // 班主任登录后直接落在大屏页：这里才是日常要动的地方。
     if (!STATE.isMember() && !/[?&]tab=/.test(window.location.search || "")) activeTab = "layout";
     switchTab(activeTab);
@@ -292,6 +297,7 @@
     ["today", "schedule", "class", "share", "layout"].forEach(function (name) {
       if (name === activeTab) return;
       if ((name === "layout" || name === "share") && STATE.isMember()) return;
+      if (name === "today" && !STATE.isMember()) return;
       renderPane(name);
     });
     paintDirty();

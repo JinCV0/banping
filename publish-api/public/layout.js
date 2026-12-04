@@ -38,8 +38,6 @@
   var selectedId = null;
   var fsBar = null;
   var fsLabel = null;
-  var editBtn = null;
-  var delBtn = null;
 
   /* 预置布局来自服务端（和建班时写进快照的是同一份），只取一次 */
   function loadPresets(done) {
@@ -278,19 +276,36 @@
     });
   }
 
-  /* 布局页只画骨架；"改这块的内容"要跳回它真正编辑的地方（今日/课表），落地后再高亮一下。 */
-  function contentJump() {
-    var item = currentTile();
-    if (!item) return;
-    var tab = item.block === "timetable" ? "schedule" : "today";
-    if (window.APP) APP.switchTab(tab);
-    setTimeout(function () {
-      var target = document.querySelector('[data-block="' + item.block + '"]');
-      if (!target) return;
-      target.scrollIntoView({ behavior: "smooth", block: "start" });
-      target.classList.add("is-flash");
-      setTimeout(function () { target.classList.remove("is-flash"); }, 1500);
-    }, 60);
+  /* 检查器里点「去课表编辑」：周表在窄栏里排不开，只能回课表页改。 */
+  function jump(block) {
+    if (block === "timetable" && window.APP) APP.switchTab("schedule");
+  }
+
+  /* 看板日期不是某一块磁贴的内容，放在工具栏上，和配色同一行。 */
+  function dateRow() {
+    var wrap = FORM.el("div", "tile-date");
+    var input = FORM.el("input");
+    input.type = "date";
+    input.id = "board-date";
+    input.value = (STATE.state.today && STATE.state.today.date) || STATE.util.todayISO();
+    var hint = FORM.el("span", "tile-date-hint", "");
+    function paintHint() {
+      var today = STATE.util.todayISO();
+      hint.textContent = input.value === today
+        ? "就是今天"
+        : "不是今天：大屏标题会写成「" + STATE.util.formatCN(input.value) + " 作业」";
+    }
+    input.addEventListener("change", function () {
+      STATE.state.today.date = input.value || STATE.util.todayISO();
+      if (!input.value) input.value = STATE.state.today.date;
+      paintHint();
+      STATE.touch();
+    });
+    paintHint();
+    wrap.appendChild(FORM.el("span", "tile-date-label", "看板日期"));
+    wrap.appendChild(input);
+    wrap.appendChild(hint);
+    return wrap;
   }
 
   /*
@@ -457,8 +472,6 @@
       auto.disabled = !item || fsOfTile(item) === 1;
     }
     if (fsBar) fsBar.classList.toggle("is-ready", Boolean(item));
-    if (editBtn) editBtn.disabled = !item;
-    if (delBtn) delBtn.disabled = !item;
     if (window.INSPECTOR) INSPECTOR.show(item);
   }
 
@@ -510,16 +523,6 @@
     fsBar.appendChild(inc);
     fsBar.appendChild(auto);
     return fsBar;
-  }
-
-  /* 选中一块之后能做的最重要的两件事：改内容、删掉。字号在下面单独一行。 */
-  function tileActions() {
-    var row = FORM.el("div", "tile-actions");
-    editBtn = FORM.button("编辑这块的内容", contentJump, { ghost: false });
-    delBtn = FORM.button("删除这块", function () { confirmRemove(); });
-    row.appendChild(editBtn);
-    row.appendChild(delBtn);
-    return row;
   }
 
   /* 配色放版面上：换色一眼能看见，不用跑回「班级」页再回来 */
@@ -665,7 +668,7 @@
     if (STATE.isMember()) return;
     var card = FORM.card({
       title: "大屏",
-      desc: "12 × 8 网格。点一块磁贴改内容、字号或删掉；拖它改位置，拉右下角改大小。",
+      desc: "12 × 8 网格。点一块磁贴，右栏改它的内容；拖它改位置，拉右下角改大小。",
       actions: [add],
     });
 
@@ -675,8 +678,8 @@
     stage.appendChild(canvas);
     card.appendChild(presetRow());
     card.appendChild(themeRow());
+    card.appendChild(dateRow());
     card.appendChild(stage);
-    card.appendChild(tileActions());
     card.appendChild(fsRow());
     markSelected();
     card.appendChild(
@@ -689,7 +692,7 @@
     render: render,
     select: selectTile,
     remove: confirmRemove,
-    jump: contentJump,
+    jump: jump,
     selected: function () { return currentTile(); },
   };
 })();
