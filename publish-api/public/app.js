@@ -17,8 +17,8 @@
     两个出口：「知道了」= 这一版不再提；「今日不再提醒」= 今天不再提。
     只记本机 localStorage，不占服务端字段。
   */
-  var NOTICE_KEY = "bsp.notice.fs-2";
-  var NOTICE_SNOOZE_KEY = "bsp.notice.fs-2.snooze";
+  var NOTICE_KEY = "bsp.notice.fs-3";
+  var NOTICE_SNOOZE_KEY = "bsp.notice.fs-3.snooze";
 
   function noticeSeen() {
     try { return Boolean(localStorage.getItem(NOTICE_KEY)); } catch (err) { return true; }
