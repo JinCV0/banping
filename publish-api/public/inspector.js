@@ -54,6 +54,64 @@
     return el("p", "inspect-hint", text);
   }
 
+  /* 版式：标题、字号、翻页。数据都在 tile 上，改了当场反映到底图（真实渲染）。 */
+  function lookNodes(tile) {
+    var nodes = [];
+    var fs = window.LAYOUT && LAYOUT.fs;
+
+    var title = el("input", "inspect-input");
+    title.type = "text";
+    title.maxLength = 8;
+    title.value = tile.title || "";
+    title.placeholder = (window.MODEL3 && MODEL3.blockTitle(tile.block)) || "默认标题";
+    title.addEventListener("change", function () {
+      if (!window.LAYOUT) return;
+      LAYOUT.setProp("title", title.value.trim() || null);
+    });
+    var titleRow = el("label", "inspect-row");
+    titleRow.appendChild(el("span", "inspect-row-label", "标题"));
+    titleRow.appendChild(title);
+    nodes.push(titleRow);
+
+    if (fs) {
+      var fsRow = el("div", "inspect-row");
+      fsRow.appendChild(el("span", "inspect-row-label", "字号"));
+      var dec = FORM.button("小一点", function () { LAYOUT.fs.step(-1); });
+      var inc = FORM.button("大一点", function () { LAYOUT.fs.step(1); });
+      var auto = FORM.button("自动", function () { LAYOUT.fs.set(1); });
+      var steps = fs.steps(tile);
+      var at = steps.indexOf(fs.of(tile));
+      dec.disabled = at === 0;
+      inc.disabled = at < 0 || at >= steps.length - 1;
+      auto.disabled = fs.of(tile) === 1;
+      var group = el("span", "inspect-fs");
+      group.appendChild(dec);
+      group.appendChild(inc);
+      group.appendChild(auto);
+      fsRow.appendChild(group);
+      nodes.push(fsRow);
+      nodes.push(hint("现在是 " + fs.text(tile) + "。"));
+    }
+
+    var off = tile.flip === "off";
+    var seg = el("div", "inspect-seg");
+    [["自动翻页", !off], ["只显示首页", off]].forEach(function (pair) {
+      var btn = el("button", "inspect-seg-btn" + (pair[1] ? " is-on" : ""), pair[0]);
+      btn.type = "button";
+      btn.addEventListener("click", function () {
+        if (!window.LAYOUT) return;
+        LAYOUT.setProp("flip", pair[1] ? null : "off");
+      });
+      seg.appendChild(btn);
+    });
+    var flipRow = el("div", "inspect-row");
+    flipRow.appendChild(el("span", "inspect-row-label", "翻页"));
+    flipRow.appendChild(seg);
+    nodes.push(flipRow);
+
+    return nodes;
+  }
+
   function contentNodes(tile) {
     if (tile.block === "timetable") {
       return [
@@ -79,6 +137,7 @@
     }
 
     host.appendChild(head(tile));
+    host.appendChild(section("版式", lookNodes(tile)));
     host.appendChild(section("内容", contentNodes(tile)));
     host.appendChild(section("位置", [hint(positionText(tile) + "。拖它或在右下角拉大小。")]));
     host.appendChild(section("这块", [

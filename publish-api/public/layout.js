@@ -36,8 +36,55 @@
     quote: [0.9, 1.23],
   };
   var selectedId = null;
-  var fsBar = null;
-  var fsLabel = null;
+  /* 底图（真实大屏 iframe）与热区容器：热区要贴着板子里的 12×8 网格走，
+     而板子左右内边距不对称（board.css 的 .board-inner 左侧留了空），所以对齐靠量。 */
+  var live = null;
+  var canvas = null;
+  /* 板子里的 12×8 网格实测值（单位 px，相对 tile-stage）：left/top + 单格宽高 + 间隙 */
+  var gridBox = null;
+  var alignTries = 0;
+
+  function repaint() {
+    if (!canvas) return;
+    Array.prototype.forEach.call(canvas.querySelectorAll(".tile"), function (node) {
+      var tile = tiles().filter(function (t) { return t.id === node.dataset.id; })[0];
+      if (tile) paint(node, tile);
+    });
+  }
+
+  /* 底图是异步加载的：板子还没画出网格时量不到尺寸，隔一会儿再量几次。 */
+  function retryAlign() {
+    alignTries += 1;
+    if (alignTries > 30) return;
+    setTimeout(alignLive, 120);
+  }
+
+  function alignLive() {
+    if (!live || !canvas || !stage) return;
+    var doc = live.contentDocument;
+    if (!doc) return retryAlign();
+    var grid = doc.getElementById("tiles") || doc.querySelector(".tiles");
+    if (!grid) return retryAlign();
+    var scale = stage.clientWidth / 1920;
+    var box = grid.getBoundingClientRect();
+    if (box.width < 1 || box.height < 1) return retryAlign();
+    alignTries = 0;
+    var cs = doc.defaultView.getComputedStyle(grid);
+    var gapX = (parseFloat(cs.columnGap) || 0) * scale;
+    var gapY = (parseFloat(cs.rowGap) || 0) * scale;
+    var width = box.width * scale;
+    var height = box.height * scale;
+    gridBox = {
+      left: box.left * scale,
+      top: box.top * scale,
+      gapX: gapX,
+      gapY: gapY,
+      cellW: (width - gapX * (COLS - 1)) / COLS,
+      cellH: (height - gapY * (ROWS - 1)) / ROWS,
+    };
+    repaint();
+  }
+
 
   /* 预置布局来自服务端（和建班时写进快照的是同一份），只取一次 */
   function loadPresets(done) {
@@ -116,12 +163,20 @@
     });
   }
 
-  // 位置/大小都按百分比写，画布比例一变，磁贴跟着缩，不会错位。
+  // 位置/大小按实测网格算成 px：和板子里的真实磁贴逐块对齐（板子左右内边距不对称）。
   function paint(node, tile) {
-    node.style.left = ((tile.x - 1) / COLS * 100) + "%";
-    node.style.top = ((tile.y - 1) / ROWS * 100) + "%";
-    node.style.width = (tile.w / COLS * 100) + "%";
-    node.style.height = (tile.h / ROWS * 100) + "%";
+    if (!gridBox) {
+      node.style.left = ((tile.x - 1) / COLS * 100) + "%";
+      node.style.top = ((tile.y - 1) / ROWS * 100) + "%";
+      node.style.width = (tile.w / COLS * 100) + "%";
+      node.style.height = (tile.h / ROWS * 100) + "%";
+    } else {
+      var g = gridBox;
+      node.style.left = (g.left + (tile.x - 1) * (g.cellW + g.gapX)) + "px";
+      node.style.top = (g.top + (tile.y - 1) * (g.cellH + g.gapY)) + "px";
+      node.style.width = (tile.w * g.cellW + (tile.w - 1) * g.gapX) + "px";
+      node.style.height = (tile.h * g.cellH + (tile.h - 1) * g.gapY) + "px";
+    }
     var size = node.querySelector(".tile-size");
     if (size) {
       var fs = fsOfTile(tile);
@@ -129,34 +184,37 @@
     }
   }
 
-  function cells(rect) {
-    return { w: rect.width / COLS, h: rect.height / ROWS };
+  function cells() {
+    if (gridBox) return { w: gridBox.cellW, h: gridBox.cellH };
+    var width = canvas ? canvas.clientWidth : stage.clientWidth;
+    var height = canvas ? canvas.clientHeight : stage.clientHeight;
+    return { w: width / COLS, h: height / ROWS };
   }
 
   function dragEnd(node, tile, probe) {
     if (overlaps(probe, tile.id)) {
-      paint(node, tile);
       APP.toast("和别的磁贴重叠了，已弹回原位");
-      return;
+    } else {
+      tile.x = probe.x;
+      tile.y = probe.y;
+      tile.w = probe.w;
+      tile.h = probe.h;
+      STATE.touch();
     }
-    tile.x = probe.x;
-    tile.y = probe.y;
-    tile.w = probe.w;
-    tile.h = probe.h;
-    paint(node, tile);
-    STATE.touch();
+    // 拖拽过程中热区是照 probe 临时画的；落定后按真实状态整体重画一遍，避免回弹时残留。
+    repaint();
+    if (window.INSPECTOR) INSPECTOR.show(currentTile());
   }
 
   // 拖动：pointerdown 记起点，pointermove 只改预览，pointerup 再决定提交还是回弹。
   // 原地没动的 pointerup 当作"选中"，用来看/改这块的字号。
   function beginDrag(event, tile, node) {
     if (STATE.isMember() || event.target.closest("button, .tile-resize")) return;
-    var rect = stage.getBoundingClientRect();
-    var cell = cells(rect);
+    var cell = cells();
     var start = { x: event.clientX, y: event.clientY };
     var probe = { x: tile.x, y: tile.y, w: tile.w, h: tile.h };
     var moved = false;
-    node.setPointerCapture(event.pointerId);
+    try { node.setPointerCapture(event.pointerId); } catch (err) { /* 合成事件没有真实指针，忽略 */ }
     node.classList.add("is-dragging");
 
     function move(ev) {
@@ -186,11 +244,10 @@
   function beginResize(event, tile, node) {
     if (STATE.isMember()) return;
     event.stopPropagation();
-    var rect = stage.getBoundingClientRect();
-    var cell = cells(rect);
+    var cell = cells();
     var start = { x: event.clientX, y: event.clientY };
     var probe = { x: tile.x, y: tile.y, w: tile.w, h: tile.h };
-    node.setPointerCapture(event.pointerId);
+    try { node.setPointerCapture(event.pointerId); } catch (err) { /* 合成事件没有真实指针，忽略 */ }
     node.classList.add("is-resizing");
 
     function move(ev) {
@@ -308,89 +365,6 @@
     return wrap;
   }
 
-  /*
-    画布上的磁贴画的是"这块长什么样"，不是"标题 + 一句说明"：
-    一排排完全相同的说明框，老师拖之前根本分不清哪块是清单、哪块是时间轴。
-    这里只画骨架（不给真实数据），真内容在右边预览里。
-  */
-  function skeleton(block) {
-    var wrap = FORM.el("div", "tile-sk tile-sk-" + block);
-    var i;
-
-    function line(extra) {
-      return FORM.el("i", "sk-line" + (extra ? " " + extra : ""));
-    }
-
-    if (block === "homework") {
-      for (i = 0; i < 5; i++) {
-        var row = FORM.el("div", "sk-row");
-        row.appendChild(FORM.el("i", "sk-chip" + (i ? " is-alt" : "")));
-        var col = FORM.el("div", "sk-col");
-        col.appendChild(line());
-        col.appendChild(line("is-short"));
-        row.appendChild(col);
-        wrap.appendChild(row);
-      }
-      return wrap;
-    }
-
-    if (block === "timetable") {
-      for (i = 0; i < 6; i++) {
-        var tt = FORM.el("div", "sk-row sk-tt" + (i === 2 ? " is-now" : ""));
-        tt.appendChild(FORM.el("i", "sk-time"));
-        tt.appendChild(FORM.el("i", "sk-dot"));
-        tt.appendChild(line(i === 5 ? "is-short" : ""));
-        wrap.appendChild(tt);
-      }
-      return wrap;
-    }
-
-    if (block === "todo") {
-      for (i = 0; i < 3; i++) {
-        var item = FORM.el("div", "sk-row sk-todo");
-        item.appendChild(FORM.el("i", "sk-num"));
-        item.appendChild(line(i === 2 ? "is-short" : ""));
-        wrap.appendChild(item);
-      }
-      return wrap;
-    }
-
-    if (block === "duty") {
-      for (i = 0; i < 3; i++) wrap.appendChild(FORM.el("i", "sk-pill"));
-      return wrap;
-    }
-
-    if (block === "notice") {
-      wrap.appendChild(line());
-      wrap.appendChild(line("is-short"));
-      wrap.appendChild(FORM.el("i", "sk-sign"));
-      return wrap;
-    }
-
-    if (block === "countdown") {
-      wrap.appendChild(FORM.el("i", "sk-label"));
-      wrap.appendChild(FORM.el("i", "sk-big", "99"));
-      wrap.appendChild(FORM.el("i", "sk-date"));
-      return wrap;
-    }
-
-    if (block === "rollcall") {
-      wrap.appendChild(FORM.el("i", "sk-label"));
-      wrap.appendChild(FORM.el("i", "sk-name", "名字"));
-      wrap.appendChild(FORM.el("i", "sk-date"));
-      return wrap;
-    }
-
-    if (block === "quote") {
-      wrap.appendChild(FORM.el("i", "sk-quote", "“"));
-      wrap.appendChild(line());
-      wrap.appendChild(line("is-short"));
-      return wrap;
-    }
-
-    return wrap;
-  }
-
   /* ---------- 逐块字号 ---------- */
 
   function stepOf(value) {
@@ -452,27 +426,7 @@
     Array.prototype.forEach.call(nodes, function (node) {
       node.classList.toggle("is-selected", node.dataset.id === selectedId);
     });
-    var item = currentTile();
-    var dec = fsBar ? fsBar.querySelector('[data-fs-step="-1"]') : null;
-    var inc = fsBar ? fsBar.querySelector('[data-fs-step="1"]') : null;
-    var auto = fsBar ? fsBar.querySelector('[data-fs-reset]') : null;
-    if (fsLabel) {
-      var allowed = item ? stepsFor(item) : [];
-      if (!item) fsLabel.textContent = "先点一块磁贴";
-      else if (fsOfTile(item) === 1) fsLabel.textContent = "字号：自动（可调 " + rangeText(item) + "）";
-      else if (allowed.indexOf(fsOfTile(item)) < 0)
-        fsLabel.textContent = "字号：" + pctText(fsOfTile(item)) + "（超出这块的建议范围 " + rangeText(item) + "）";
-      else fsLabel.textContent = "字号：" + pctText(fsOfTile(item)) + "（" + rangeText(item) + "）";
-    }
-    if (dec && inc && auto) {
-      var list = item ? stepsFor(item) : [];
-      var at = list.indexOf(item ? fsOfTile(item) : 1);
-      dec.disabled = !item || at === 0;
-      inc.disabled = !item || at < 0 || at >= list.length - 1;
-      auto.disabled = !item || fsOfTile(item) === 1;
-    }
-    if (fsBar) fsBar.classList.toggle("is-ready", Boolean(item));
-    if (window.INSPECTOR) INSPECTOR.show(item);
+    if (window.INSPECTOR) INSPECTOR.show(currentTile());
   }
 
   function selectTile(id) {
@@ -509,20 +463,27 @@
     setFs(list[next]);
   }
 
-  function fsRow() {
-    fsBar = FORM.el("div", "tile-fs-bar");
-    fsLabel = FORM.el("span", "tile-fs-label", "先点一块磁贴");
-    var dec = FORM.button("字小一点", function () { stepFs(-1); });
-    var inc = FORM.button("字大一点", function () { stepFs(1); });
-    var auto = FORM.button("恢复自动", function () { setFs(1); });
-    dec.dataset.fsStep = "-1";
-    inc.dataset.fsStep = "1";
-    auto.dataset.fsReset = "1";
-    fsBar.appendChild(fsLabel);
-    fsBar.appendChild(dec);
-    fsBar.appendChild(inc);
-    fsBar.appendChild(auto);
-    return fsBar;
+  /* 外观控件现在都在右栏检查器里搭，这里只提供读/写和文案。 */
+  function fsText(item) {
+    var allowed = item ? stepsFor(item) : [];
+    if (!item) return "";
+    if (fsOfTile(item) === 1) return "自动（可调 " + rangeText(item) + "）";
+    if (allowed.indexOf(fsOfTile(item)) < 0) return pctText(fsOfTile(item)) + "（超出建议范围 " + rangeText(item) + "）";
+    return pctText(fsOfTile(item)) + "（" + rangeText(item) + "）";
+  }
+
+  function setProp(key, value) {
+    var item = currentTile();
+    if (!item) return;
+    if (value === null || value === "" || value === undefined) delete item[key];
+    else item[key] = value;
+    var node = stage ? stage.querySelector('.tile[data-id="' + item.id + '"]') : null;
+    if (node) {
+      paint(node, item);
+      applyFs(node, item);
+    }
+    STATE.touch();
+    if (window.INSPECTOR) INSPECTOR.show(currentTile());
   }
 
   /* 配色放版面上：换色一眼能看见，不用跑回「班级」页再回来 */
@@ -558,11 +519,14 @@
     return row;
   }
 
+  /*
+    底图是真实渲染（iframe），这里只画热区和标签：
+    不填背景，才能看见大屏真实的样子；悬停/选中时才浮出标题与尺寸。
+  */
   function tileNode(item) {
-    var node = FORM.el("div", "tile");
+    var node = FORM.el("div", "tile tile-hit");
     node.dataset.id = item.id;
     node.dataset.block = item.block;
-    node.style.gridArea = item.y + " / " + item.x + " / span " + item.h + " / span " + item.w;
     if (item.id === selectedId) node.classList.add("is-selected");
 
     var head = FORM.el("div", "tile-head");
@@ -572,20 +536,14 @@
       var close = FORM.el("button", "tile-x", "×");
       close.type = "button";
       close.title = "移除这块磁贴";
-      close.addEventListener("click", function () {
+      close.addEventListener("click", function (ev) {
+        ev.stopPropagation();
         selectTile(item.id);
         confirmRemove();
       });
       head.appendChild(close);
     }
     node.appendChild(head);
-
-    var body = FORM.el("div", "tile-body");
-    var meta = catalog().filter(function (b) { return b.block === item.block; })[0];
-    body.appendChild(skeleton(item.block));
-    /* 说明文字挪进悬停提示：版面上只留形状，不铺一行字 */
-    if (meta && meta.desc) body.title = meta.desc;
-    node.appendChild(body);
 
     if (!STATE.isMember()) {
       var handle = FORM.el("div", "tile-resize");
@@ -673,20 +631,34 @@
     });
 
     stage = FORM.el("div", "tile-stage");
-    var canvas = FORM.el("div", "tile-canvas");
+    live = document.createElement("iframe");
+    live.className = "board-underlay";
+    live.src = "/board/index.html";
+    live.title = "大屏预览";
+    live.setAttribute("scrolling", "no");
+    live.tabIndex = -1;
+    live.addEventListener("load", alignLive);
+    stage.appendChild(live);
+    canvas = FORM.el("div", "tile-canvas");
     tiles().forEach(function (item) { canvas.appendChild(tileNode(item)); });
     stage.appendChild(canvas);
     card.appendChild(presetRow());
     card.appendChild(themeRow());
     card.appendChild(dateRow());
     card.appendChild(stage);
-    card.appendChild(fsRow());
     markSelected();
+    alignLive();
+    if (window.PREVIEW) PREVIEW.attach(live);
     card.appendChild(
-      FORM.hintLine("大屏按 16:9 显示；磁贴装不下时渲染层会自己缩字/翻页。改完点「保存并发布」，大屏几秒内就跟着变。")
+      FORM.hintLine("底图就是大屏真实渲染。点一块磁贴，右栏改它的内容；拖它改位置，拉右下角改大小。改完点「保存并发布」，大屏几秒内就跟着变。")
     );
     root.appendChild(card);
   }
+
+  window.addEventListener("resize", function () {
+    alignTries = 0;
+    alignLive();
+  });
 
   window.LAYOUT = {
     render: render,
@@ -694,6 +666,7 @@
     remove: confirmRemove,
     jump: jump,
     selected: function () { return currentTile(); },
+    fs: { of: fsOfTile, steps: stepsFor, set: setFs, step: stepFs, pct: pctText, text: fsText },
+    setProp: setProp,
   };
 })();
-
