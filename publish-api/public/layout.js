@@ -38,6 +38,8 @@
   var selectedId = null;
   var fsBar = null;
   var fsLabel = null;
+  var editBtn = null;
+  var delBtn = null;
 
   /* 预置布局来自服务端（和建班时写进快照的是同一份），只取一次 */
   function loadPresets(done) {
@@ -215,8 +217,80 @@
     var index = list.map(function (t) { return t.id; }).indexOf(id);
     if (index < 0) return;
     list.splice(index, 1);
+    if (selectedId === id) selectedId = null;
     STATE.touch();
     render(root);
+  }
+
+  /* 内容清空：只动这块对应的数据，别的板块原样保留。课表没有"清空"语义，返回 false。 */
+  function clearBlockContent(block) {
+    var state = STATE.state;
+    if (!state) return false;
+    if (block === "homework") { if (state.today) state.today.homework = []; }
+    else if (block === "todo") { if (state.today) state.today.todo = []; }
+    else if (block === "notice") { if (state.today) delete state.today.notice; }
+    else if (block === "duty") { if (state.today) delete state.today.duty; }
+    else if (block === "quote") { if (state.today) delete state.today.quote; }
+    else if (block === "rollcall") { if (state.today) delete state.today.call; }
+    else if (block === "countdown") { delete state.countdown; }
+    else return false;
+    return true;
+  }
+
+  /*
+    删除磁贴有两层意思，必须让老师自己选：
+    只从版面上拿掉（内容留着，以后加回来还在），或者连内容一起清掉。
+    以前的 × 一声不响就删，内容去哪了没人知道。
+  */
+  function confirmRemove() {
+    var item = currentTile();
+    if (!item) return;
+    var title = (window.MODEL3 && MODEL3.blockTitle(item.block)) || item.block;
+    var actions = [
+      { text: "取消", primary: false },
+      {
+        text: "从大屏移除",
+        onClick: function () {
+          APP.toast("已移除，内容还留着；在「添加磁贴」里加回来就能看到");
+          removeTile(item.id);
+        },
+      },
+    ];
+    if (item.block !== "timetable") {
+      actions.push({
+        text: "移除并清空内容",
+        primary: false,
+        onClick: function () {
+          clearBlockContent(item.block);
+          removeTile(item.id);
+          APP.toast("已移除，这块的内容也清空了");
+        },
+      });
+    }
+    MODAL.open({
+      title: "移除「" + title + "」？",
+      nodes: [
+        FORM.el("p", "modal-sub", "「从大屏移除」只是把这块从版面上拿掉，内容还在，以后加回来照样显示。"),
+        FORM.el("p", "modal-sub", "「移除并清空内容」会连带删掉这块里的数据，保存并发布后大屏上就没有了，删了找不回。"),
+      ],
+      dismissable: true,
+      actions: actions,
+    });
+  }
+
+  /* 布局页只画骨架；"改这块的内容"要跳回它真正编辑的地方（今日/课表），落地后再高亮一下。 */
+  function contentJump() {
+    var item = currentTile();
+    if (!item) return;
+    var tab = item.block === "timetable" ? "schedule" : "today";
+    if (window.APP) APP.switchTab(tab);
+    setTimeout(function () {
+      var target = document.querySelector('[data-block="' + item.block + '"]');
+      if (!target) return;
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+      target.classList.add("is-flash");
+      setTimeout(function () { target.classList.remove("is-flash"); }, 1500);
+    }, 60);
   }
 
   /*
@@ -383,6 +457,8 @@
       auto.disabled = !item || fsOfTile(item) === 1;
     }
     if (fsBar) fsBar.classList.toggle("is-ready", Boolean(item));
+    if (editBtn) editBtn.disabled = !item;
+    if (delBtn) delBtn.disabled = !item;
   }
 
   function selectTile(id) {
@@ -435,6 +511,49 @@
     return fsBar;
   }
 
+  /* 选中一块之后能做的最重要的两件事：改内容、删掉。字号在下面单独一行。 */
+  function tileActions() {
+    var row = FORM.el("div", "tile-actions");
+    editBtn = FORM.button("编辑这块的内容", contentJump, { ghost: false });
+    delBtn = FORM.button("删除这块", function () { confirmRemove(); });
+    row.appendChild(editBtn);
+    row.appendChild(delBtn);
+    return row;
+  }
+
+  /* 配色放版面上：换色一眼能看见，不用跑回「班级」页再回来 */
+  function themeRow() {
+    var themes = window.BOARD_THEMES || {};
+    var row = FORM.el("div", "tile-themes");
+    row.appendChild(FORM.el("span", "tile-themes-label", "配色"));
+    var current = STATE.state.theme || {};
+    Object.keys(themes).forEach(function (key) {
+      var theme = themes[key];
+      var on = current.bg === theme.bg && current.panel === theme.panel;
+      var btn = FORM.el("button", "theme-chip" + (on ? " is-on" : ""));
+      btn.type = "button";
+      btn.title = theme.name || key;
+      var dots = FORM.el("span", "theme-dots");
+      [theme.bg, theme.panel, theme.accent].forEach(function (color) {
+        var dot = FORM.el("i");
+        dot.style.background = color;
+        dots.appendChild(dot);
+      });
+      btn.appendChild(dots);
+      btn.appendChild(FORM.el("span", null, theme.name || key));
+      btn.addEventListener("click", function () {
+        STATE.state.theme = {
+          bg: theme.bg, panel: theme.panel, panelInner: theme.panelInner,
+          accent: theme.accent, text: theme.text, muted: theme.muted,
+        };
+        STATE.touch();
+        render(root);
+      });
+      row.appendChild(btn);
+    });
+    return row;
+  }
+
   function tileNode(item) {
     var node = FORM.el("div", "tile");
     node.dataset.id = item.id;
@@ -448,8 +567,11 @@
     if (!STATE.isMember()) {
       var close = FORM.el("button", "tile-x", "×");
       close.type = "button";
-      close.title = "删除这块磁贴";
-      close.addEventListener("click", function () { removeTile(item.id); });
+      close.title = "移除这块磁贴";
+      close.addEventListener("click", function () {
+        selectTile(item.id);
+        confirmRemove();
+      });
       head.appendChild(close);
     }
     node.appendChild(head);
@@ -504,6 +626,8 @@
       id: uniqueId(block), block: block,
       x: spot.x, y: spot.y, w: meta.w, h: meta.h,
     });
+    /* 加完就选中：老师下一步十有八九是调它，不用再点一次 */
+    selectedId = tiles()[tiles().length - 1].id;
     STATE.touch();
     render(root);
   }
@@ -539,8 +663,8 @@
     var add = FORM.button("+ 添加磁贴", picker, { ghost: false });
     if (STATE.isMember()) return;
     var card = FORM.card({
-      title: "布局",
-      desc: "12 × 8 网格。拖磁贴改位置，拉右下角改大小，× 删除；越界会夹回，重叠会弹回。",
+      title: "大屏",
+      desc: "12 × 8 网格。点一块磁贴改内容、字号或删掉；拖它改位置，拉右下角改大小。",
       actions: [add],
     });
 
@@ -549,7 +673,9 @@
     tiles().forEach(function (item) { canvas.appendChild(tileNode(item)); });
     stage.appendChild(canvas);
     card.appendChild(presetRow());
+    card.appendChild(themeRow());
     card.appendChild(stage);
+    card.appendChild(tileActions());
     card.appendChild(fsRow());
     markSelected();
     card.appendChild(

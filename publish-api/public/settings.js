@@ -235,41 +235,7 @@
     });
   }
 
-  function themeCard() {
-    var member = STATE.isMember();
-    var themes = window.BOARD_THEMES || {};
-    var nodes = [];
-    Object.keys(themes).forEach(function (key) {
-      var theme = themes[key];
-      var current = STATE.state.theme || {};
-      var on = current.bg === theme.bg && current.panel === theme.panel;
-      var btn = FORM.el("button", on ? "theme-card is-on" : "theme-card");
-      btn.type = "button";
-      btn.disabled = member;
-      var dots = FORM.el("span", "theme-dots");
-      [theme.bg, theme.panel, theme.accent, theme.text].forEach(function (color) {
-        var dot = FORM.el("i");
-        dot.style.background = color;
-        dots.appendChild(dot);
-      });
-      btn.appendChild(dots);
-      var text = FORM.el("span");
-      text.appendChild(FORM.el("span", "theme-name", theme.name || key));
-      text.appendChild(FORM.el("span", "theme-sub", theme.bg + " / " + theme.accent));
-      btn.appendChild(text);
-      btn.addEventListener("click", function () {
-        STATE.state.theme = {
-          bg: theme.bg, panel: theme.panel, panelInner: theme.panelInner,
-          accent: theme.accent, text: theme.text, muted: theme.muted,
-        };
-        touch();
-        render(root);
-      });
-      nodes.push(btn);
-    });
-    return FORM.card({ title: "主题", desc: "大屏配色，三选一", nodes: nodes });
-  }
-
+  // onPick 由调用方给：主题卡出现在「班级」页时重画班级页，出现在布局页（大屏）时重画布局页。
   function render(container) {
     root = container;
     root.textContent = "";
@@ -277,9 +243,9 @@
     var grid = FORM.el("div", "grid");
     grid.appendChild(classCard());
     grid.appendChild(subjectCard());
-    grid.appendChild(themeCard());
+    if (window.SHARE) grid.appendChild(SHARE.card());
+    if (window.TEAM) grid.appendChild(TEAM.devicesSection());
     if (window.ROSTER) ROSTER.render(grid);
-    if (window.TEAM) grid.appendChild(window.TEAM.card());
     root.appendChild(grid);
   }
 

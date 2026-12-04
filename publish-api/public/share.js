@@ -284,23 +284,22 @@
     return section;
   }
 
-  function render(container) {
-    if (!container) return;
-    container.textContent = "";
+  // 任课老师现在是「班级」页的一块：上面加人，下面每人一张链接卡。
+  function card() {
     if (STATE.isMember()) {
-      container.appendChild(FORM.card({
-        title: "分享",
-        desc: "只有班主任能分享",
-        nodes: [FORM.hintLine("你是任课老师，分享链接由班主任生成；你的链接打开即可直接进班。", true)],
-      }));
-      return;
+      return FORM.card({
+        title: "任课老师",
+        desc: "只有班主任能加人与发链接",
+        nodes: [FORM.hintLine("你是任课老师，免登链接由班主任生成；你的链接打开即可直接进班。", true)],
+      });
     }
-
     dropLegacyOrder();
-    container.appendChild(addCard());
     var list = (window.TEAM && TEAM.data() && TEAM.data().teachers) || [];
-    container.appendChild(roster(sortTeachers(list)));
+    var wrap = el("section", "share-section");
+    wrap.appendChild(addCard());
+    wrap.appendChild(roster(sortTeachers(list)));
+    return wrap;
   }
 
-  window.SHARE = { render: render };
+  window.SHARE = { card: card };
 })();

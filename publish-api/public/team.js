@@ -9,21 +9,6 @@
 
   function el(tag, cls, text) { return FORM.el(tag, cls, text); }
 
-  // 老师账号里存科目 id（新）或中文名（老账号）；列表统一显示中文名。
-  function subjectLabel(raw) {
-    var list = (STATE.state && STATE.state.subjects) || [];
-    var hit = list.filter(function (s) { return s.id === raw || s.name === raw; })[0];
-    return hit ? hit.name : String(raw || "");
-  }
-
-  function subjectOptions() {
-    var list = [{ value: "", label: "选择科目" }];
-    ((STATE.state && STATE.state.subjects) || []).forEach(function (s) {
-      list.push({ value: s.id, label: s.name });
-    });
-    return list;
-  }
-
   function reload(done) {
     API.request("/api/v1/me").then(function (me) {
       data = me;
@@ -39,86 +24,15 @@
     });
   }
 
-  function teacherRow(teacher) {
-    var row = el("div", "list-row");
-    var who = el("div");
-    who.appendChild(el("div", "who-name", teacher.name));
-    who.appendChild(el("div", "who-sub", teacher.subject ? subjectLabel(teacher.subject) : "未填科目"));
-    row.appendChild(who);
-    row.appendChild(el("span", "spacer"));
 
-    if (teacher.login_code) row.appendChild(el("span", "code", teacher.login_code));
-    else row.appendChild(el("span", "code is-off", "已收回"));
-
-    var actions = el("div", "row-actions");
-    if (teacher.login_code) {
-      actions.appendChild(FORM.button("换码", function () {
-        API.request("/api/v1/teachers/code", { method: "POST", body: { userId: teacher.id } })
-          .then(function () { reload(function () { window.APP.renderPane("class"); }); })
-          .catch(function (err) { window.APP.toast(err.message, "error"); });
-      }, { title: "旧码立即失效" }));
-      actions.appendChild(FORM.button("收回", function () {
-        if (!window.confirm("收回后 " + teacher.name + " 将无法用旧码登录，确定？")) return;
-        API.request("/api/v1/teachers/code", { method: "DELETE", body: { userId: teacher.id } })
-          .then(function () { reload(function () { window.APP.renderPane("class"); }); })
-          .catch(function (err) { window.APP.toast(err.message, "error"); });
-      }));
-    } else {
-      actions.appendChild(FORM.button("再发一个码", function () {
-        API.request("/api/v1/teachers/code", { method: "POST", body: { userId: teacher.id } })
-          .then(function () { reload(function () { window.APP.renderPane("class"); }); })
-          .catch(function (err) { window.APP.toast(err.message, "error"); });
-      }, { ghost: false }));
-    }
-    row.appendChild(actions);
-    return row;
-  }
-
-  function teachersCard() {
-    var nodes = [];
-    var list = (data && data.teachers) || [];
-    if (!list.length) nodes.push(el("p", "empty", "还没有任课老师。加一位，把登录码发给他，他就只能改自己那一科。"));
-
-    list.forEach(function (teacher) { nodes.push(teacherRow(teacher)); });
-
-    var form = el("div", "inline section-gap");
-    var nameInput = el("input");
-    nameInput.type = "text";
-    nameInput.placeholder = "老师姓名（≤12 字）";
-    nameInput.maxLength = 12;
-    var subjectSelect = el("select");
-    subjectOptions().forEach(function (option) {
-      var node = el("option", null, option.label);
-      node.value = option.value;
-      subjectSelect.appendChild(node);
-    });
-    form.appendChild(nameInput);
-    form.appendChild(subjectSelect);
-    form.appendChild(FORM.button("+ 添加任课老师", function () {
-      var name = String(nameInput.value || "").trim();
-      var subject = subjectSelect.value;
-      if (!name) { window.APP.toast("先填老师姓名", "error"); return; }
-      if (!subject) { window.APP.toast("先选他教哪一科", "error"); return; }
-      API.request("/api/v1/teachers", { method: "POST", body: { name: name, subject: subject } })
-        .then(function (res) {
-          var code = res && res.teacher ? res.teacher.loginCode : "";
-          window.APP.toast(code ? "已添加，" + name + " 的登录码 " + code : "已添加", "ok");
-          reload(function () { window.APP.renderPane("class"); });
-        })
-        .catch(function (err) { window.APP.toast(err.message, "error"); });
-    }, { ghost: false }));
-    nodes.push(form);
-
-    return FORM.card({
-      title: "任课老师",
-      desc: "每人一个 6 位登录码，登录后只改自己那一科",
-      nodes: nodes,
-    });
-  }
-
+  // lastSeen 可能是毫秒时间戳，也可能已经是 ISO 串（老库/迁移过的数据），两种都认。
   function seenText(device) {
     if (!device.lastSeen) return "";
-    return "最近在线 " + String(device.lastSeen).replace("T", " ").slice(0, 16);
+    var at = device.lastSeen;
+    var date = typeof at === "number" ? new Date(at) : new Date(String(at).replace(" ", "T"));
+    if (isNaN(date.getTime())) return "最近在线 " + String(at);
+    function pad(n) { return (n < 10 ? "0" : "") + n; }
+    return "最近在线 " + (date.getMonth() + 1) + "/" + pad(date.getDate()) + " " + pad(date.getHours()) + ":" + pad(date.getMinutes());
   }
 
   function revoke(device) {
@@ -194,15 +108,10 @@
     });
   }
 
-  function card() {
-    if (!STATE.isMember()) {
-      var wrap = el("div", "grid span-all");
-      wrap.appendChild(teachersCard());
-      wrap.appendChild(devicesCard());
-      return wrap;
-    }
+  function devicesSection() {
+    if (!STATE.isMember()) return devicesCard();
     return FORM.card({
-      title: "任课老师与大屏",
+      title: "教室大屏",
       desc: "只有班主任能管理",
       nodes: [FORM.hintLine("你是任课老师（" + STATE.mySubjectName() + "），这里由班主任管理。", true)],
     });
@@ -212,7 +121,7 @@
     setData: function (me) { data = me; },
     data: function () { return data; },
     reload: reload,
-    card: card,
+    devicesSection: devicesSection,
   };
 })();
 

@@ -274,6 +274,12 @@
     return section;
   }
 
+  // 布局页的「编辑这块的内容」靠 data-block 找落点：块名和 BoardState v3 的 block 一致。
+  function markBlock(node, block) {
+    if (node) node.dataset.block = block;
+    return node;
+  }
+
   function render(container) {
     root = container;
     root.textContent = "";
@@ -308,15 +314,15 @@
     }
 
     var extras = FORM.el("div", "grid");
-    extras.appendChild(todoCard());
-    extras.appendChild(noticeCard());
-    extras.appendChild(dutyCard());
-    extras.appendChild(quoteCard());
+    extras.appendChild(markBlock(todoCard(), "todo"));
+    extras.appendChild(markBlock(noticeCard(), "notice"));
+    extras.appendChild(markBlock(dutyCard(), "duty"));
+    extras.appendChild(markBlock(quoteCard(), "quote"));
 
-    root.appendChild(headerCard());
+    root.appendChild(markBlock(headerCard(), "countdown"));
     var callCard = window.CALL ? CALL.card() : null;
-    if (callCard) root.appendChild(callCard);
-    root.appendChild(group("作业", "有内容的科目展开成卡；没布置的收成一行，点「＋ 布置」再展开", homeworkNodes));
+    if (callCard) root.appendChild(markBlock(callCard, "rollcall"));
+    root.appendChild(markBlock(group("作业", "有内容的科目展开成卡；没布置的收成一行，点「＋ 布置」再展开", homeworkNodes), "homework"));
     root.appendChild(group("补充信息", "待办、通知、值日、寄语——大屏上不是作业的部分都在这", [extras]));
   }
 

@@ -319,7 +319,10 @@
       grid.appendChild(FORM.hintLine("你是任课老师（" + STATE.mySubjectName() + "）：课表由班主任维护，这里只读。", true));
     }
     grid.appendChild(periodTable(disabled));
-    grid.appendChild(weekTable(disabled));
+    // 布局页点「每周课表」的「编辑这块的内容」会滚到这里
+    var week = weekTable(disabled);
+    week.dataset.block = "timetable";
+    grid.appendChild(week);
     grid.appendChild(calendarCard(disabled));
     root.appendChild(grid);
   }

@@ -121,13 +121,14 @@
     if (name === "today" && window.TODAY) TODAY.render(container);
     if (name === "schedule" && window.SCHEDULE) SCHEDULE.render(container);
     if (name === "class" && window.SETTINGS) SETTINGS.render(container);
-    if (name === "share" && window.SHARE) SHARE.render(container);
     if (name === "layout" && window.LAYOUT) LAYOUT.render(container);
   }
 
   function switchTab(name) {
-    // 任课老师没有分享/布局权：地址栏里带 share 或 layout 也退回今日，避免露出班主任才能用的入口。
-    if ((name === "share" || name === "layout") && STATE.isMember()) name = "today";
+    // 分享已并进「班级」页：老链接 ?tab=share 仍能进来，落到班级。
+    if (name === "share") name = "class";
+    // 任课老师没有布局权：地址栏里带 layout 也退回今日，避免露出班主任才能用的入口。
+    if (name === "layout" && STATE.isMember()) name = "today";
     activeTab = name;
     if (window.history && history.replaceState) {
       try { history.replaceState(null, "", "?tab=" + name); } catch (err) { /* file:// 之类忽略 */ }
@@ -280,15 +281,13 @@
     paintNotice();
     var btn = $("save-btn");
     if (btn) btn.textContent = STATE.isMember() ? "保存我这一科" : "保存并发布";
-    var shareTab = $("tab-share");
-    if (shareTab) shareTab.hidden = STATE.isMember();
     var layoutTab = $("tab-layout");
     if (layoutTab) layoutTab.hidden = STATE.isMember();
     switchTab(activeTab);
     // 其余几屏也先按当前身份画一遍：任课老师登录后，切过去之前隐藏的旧 DOM 也不该留着可编辑控件。
-    ["today", "schedule", "class", "share", "layout"].forEach(function (name) {
+    ["today", "schedule", "class", "layout"].forEach(function (name) {
       if (name === activeTab) return;
-      if ((name === "share" || name === "layout") && STATE.isMember()) return;
+      if (name === "layout" && STATE.isMember()) return;
       renderPane(name);
     });
     paintDirty();
@@ -300,8 +299,10 @@
   }
 
   function initialTab() {
+    // 分享已并进班级：老链接里的 tab=share 落到班级。
     var match = /[?&]tab=(today|schedule|class|share|layout)/.exec(window.location.search || "");
-    return match ? match[1] : "today";
+    var name = match ? match[1] : "today";
+    return name === "share" ? "class" : name;
   }
 
   async function start() {
