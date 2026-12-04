@@ -950,3 +950,29 @@ body {
   font-size: 0.85vw;
   letter-spacing: 0.06vw;
 }
+
+/* 大喇叭：整屏盖住其他内容，居中一句话，5 秒后自己退场 */
+.megaphone {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 5vh 6vw;
+  background: var(--bg);
+  opacity: 0;
+  transition: opacity .18s ease-out;
+}
+.megaphone[hidden] { display: none; }
+.megaphone.is-on { display: flex; opacity: 1; }
+.megaphone-text {
+  margin: 0;
+  text-align: center;
+  font-size: clamp(3rem, 9.2vw, 10.5rem);
+  line-height: 1.16;
+  font-weight: 800;
+  letter-spacing: .01em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}

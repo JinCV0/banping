@@ -107,8 +107,9 @@ node publish-api/tools/claim-key.mjs --verify CB-XXXX-XXXX-XXXX-XXXX
 | POST | `/api/v1/teachers/code` | owner | 轮换某位老师的登录码（旧的立刻作废） |
 | DELETE | `/api/v1/teachers/code` | owner | 只收回登录码，人留着 |
 | GET | `/api/v1/me` | 用户 | 自己 + 同班老师（含登录码，仅 owner 可见；每人带 `createdAt`，按建号先后升序）+ 已绑大屏（含 `screenCode`） |
-| GET | `/api/v1/board/state` | 用户/设备 | 拉当前数据（没发布过时 revision=0、state=null） |
-| PUT | `/api/v1/board/state` | 用户 | 发布（owner 全量 / member 本科目合并） |
+| GET | `/api/v1/board/state` | 用户/设备 | 拉当前数据（没发布过时 revision=0、state=null）；有未过期的喇叭时附带 `state.flash` |
+| PUT | `/api/v1/board/state` | 用户 | 发布（owner 全量 / member 本科目合并）；带进来的 `flash` 会被丢掉 |
+| POST | `/api/v1/board/megaphone` | 用户 | 大喇叭：`{ text }`，15 字以内，整屏盖 5 秒，同班 10 秒冷却（429 `MEGAPHONE_COOLDOWN`） |
 | GET | `/api/v1/board/schema` | 公开 | 返回 BoardState v3 JSON Schema，给前端即时校验 |
 | GET | `/api/v1/board/events` | 用户/设备 | SSE，`event: revision` |
 | POST | `/api/v1/devices/claim` | 公开 | 大屏领 6 位配对码，返回 `{code,claimId,pollToken,expiresAt,pairUrl}`（按 IP 限流） |
@@ -132,6 +133,8 @@ node publish-api/tools/claim-key.mjs --verify CB-XXXX-XXXX-XXXX-XXXX
 `user.class` 是 `{ id, name, code }`，`code` 就是班主任要发给任课老师的 8 位班级码。
 
 错误统一 `{ "error": { "code", "message", "details" } }`：`BAD_REQUEST` / `UNAUTHORIZED` / `FORBIDDEN` / `NOT_FOUND` / `CONFLICT`（含 `STALE`、`NAME_TAKEN`）/ `BODY_TOO_LARGE` / `BAD_JSON`。
+
+**大喇叭**（`POST /api/v1/board/megaphone`）：内存里的临时广播，不落库、不进快照、不动 `revision`（否则老师保存会被乐观锁误判冲突）。发出去后服务端用当前快照的 revision 触发一次 SSE，宿主拉 state 时把 `flash: { text, until }` 一并带回去，页面 `board-web/megaphone.js` 盖满整屏 5 秒。它盖得住网页，盖不住桌面图标（班屏在壁纸层），要压到最前得改宿主 exe。
 
 `PUT /api/v1/board/state` 的 body：`{ state, ifRevision? }`。`revision` 与 `updatedAt` 一律由服务端覆盖，客户端传什么都不算；`state.class` 也由服务端按班级名覆盖。`ifRevision` 不匹配返回 409 并带上当前 revision。
 

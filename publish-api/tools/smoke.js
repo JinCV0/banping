@@ -772,6 +772,41 @@ try {
     serviceDefault.body.boardVersion,
   );
 
+  // 18d. 大喇叭：一句话盖屏 5 秒，走 state 里的一次性 flash，不占 revision
+  const beforeHorn = await call(base, "GET", "/api/v1/board/state", { token: ownerToken });
+  const horn = await call(base, "POST", "/api/v1/board/megaphone", { token: ownerToken, body: { text: "  请  安静  " } });
+  check("老师能发大喇叭", horn.status === 201 && horn.body.text === "请 安静", horn.body);
+  check("喇叭带一个未来的过期时间", typeof horn.body.until === "string" && Date.parse(horn.body.until) > Date.now(), horn.body.until);
+
+  const hornState = await call(base, "GET", "/api/v1/board/state", { token: ownerToken });
+  check("大屏拉状态能拿到喇叭", hornState.body.state.flash && hornState.body.state.flash.text === "请 安静", hornState.body.state.flash);
+  check("喇叭不动版面修订号", hornState.body.revision === beforeHorn.body.revision, {
+    before: beforeHorn.body.revision,
+    after: hornState.body.revision,
+  });
+
+  const hornLong = await call(base, "POST", "/api/v1/board/megaphone", { token: ownerToken, body: { text: "一二三四五六七八九十一二三四五六" } });
+  check("超过 15 字被拒", hornLong.status === 400, hornLong.body);
+
+  const hornBlank = await call(base, "POST", "/api/v1/board/megaphone", { token: ownerToken, body: { text: "   " } });
+  check("空白喇叭被拒", hornBlank.status === 400, hornBlank.body);
+
+  const hornAgain = await call(base, "POST", "/api/v1/board/megaphone", { token: ownerToken, body: { text: "再发一条" } });
+  check("10 秒内连发被冷却拦住", hornAgain.status === 429 && hornAgain.body.error.code === "MEGAPHONE_COOLDOWN", hornAgain.body);
+
+  const hornPut = hornState.body.state;
+  hornPut.flash = { text: "写进快照的喇叭", until: new Date(Date.now() + 60000).toISOString() };
+  const hornPutRes = await call(base, "PUT", "/api/v1/board/state", { token: ownerToken, body: { state: hornPut } });
+  check("发布时顺手带的喇叭字段被丢掉", hornPutRes.status === 200, hornPutRes.body);
+  const hornAfterPut = await call(base, "GET", "/api/v1/board/state", { token: ownerToken });
+  check("快照里不会存下喇叭", !hornAfterPut.body.state.flash || hornAfterPut.body.state.flash.text !== "写进快照的喇叭", hornAfterPut.body.state.flash);
+
+  const anonHorn = await call(base, "POST", "/api/v1/board/megaphone", { body: { text: "没登录" } });
+  check("没登录不能发大喇叭", anonHorn.status === 401, anonHorn.status);
+
+  const memberHorn = await call(base, "POST", "/api/v1/board/megaphone", { token: memberToken, body: { text: "任课老师也要能发" } });
+  check("任课老师能通过鉴权（同班冷却中所以 429，而不是 403）", memberHorn.status === 429 && memberHorn.body.error.code === "MEGAPHONE_COOLDOWN", memberHorn.body);
+
   // 19. 一班一屏的老库迁移：同班重复设备在 openStore 时去重，并补上唯一索引
   const legacyPath = join(tmpdir(), `bsp-smoke-legacy-${process.pid}.db`);
   const wipeLegacy = () => {

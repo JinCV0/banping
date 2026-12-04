@@ -1929,3 +1929,19 @@ body.modal-open { overflow: hidden; }
 
 .preset-name { font-weight: 600; }
 
+
+/* 大喇叭弹窗里的单行输入 */
+.megaphone-input {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 13.5px;
+  color: var(--text);
+  background: #fff;
+}
+.megaphone-input:focus {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(47, 96, 73, .12);
+}

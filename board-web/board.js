@@ -244,7 +244,10 @@
   }
 
   window.BOARD_APPLY = function (next) {
-    return render(next);
+    var flash = next && next.flash;
+    var ok = render(next);
+    if (window.BOARD_FLASH) window.BOARD_FLASH(flash || null);
+    return ok;
   };
 
   window.BOARD_LINK = function (info) {

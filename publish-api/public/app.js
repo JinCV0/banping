@@ -144,6 +144,44 @@
     renderPane(name);
   }
 
+  /* 大喇叭：发一句 ≤15 字的话，大屏整屏盖住 5 秒。只走一次 POST，不碰看板状态 */
+  function openMegaphone() {
+    // 更新通知弹窗（z-index 更高）会挡在上面：发喇叭前先把它收掉
+    var noticeCover = $("notice-ok");
+    if (noticeCover && !$("notice-modal").hidden) noticeCover.click();
+
+    var input = FORM.el("input", "megaphone-input");
+    input.type = "text";
+    input.maxLength = 15;
+    input.placeholder = "要广播的话（15 字以内）";
+    input.setAttribute("aria-label", "广播内容");
+    setTimeout(function () { input.focus(); }, 30);
+
+    function send() {
+      var text = input.value.trim();
+      if (!text) { input.focus(); return; }
+      MODAL.close();
+      API.request("/api/v1/board/megaphone", { method: "POST", body: { text: text } })
+        .then(function () { APP.toast("已广播到大屏"); })
+        .catch(function (err) {
+          APP.toast((err && err.message) || "广播没发出去", true);
+        });
+    }
+
+    input.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") { event.preventDefault(); send(); }
+    });
+
+    MODAL.open({
+      title: "大喇叭",
+      nodes: [input],
+      actions: [
+        { text: "取消", primary: false },
+        { text: "发送", onClick: send },
+      ],
+    });
+  }
+
   async function refreshFromServer(message) {
     await STATE.load();
     renderPane(activeTab);
@@ -227,6 +265,9 @@
     $("save-btn").addEventListener("click", save);
 
     $("logout").addEventListener("click", logout);
+
+    var megaphoneBtn = $("megaphone-btn");
+    if (megaphoneBtn) megaphoneBtn.addEventListener("click", openMegaphone);
 
     var toggle = $("preview-toggle");
     if (toggle) {

@@ -4,6 +4,7 @@ import { loadConfig } from "./config.js";
 import { openStore } from "./store.js";
 import { loadSchema } from "./validate.js";
 import { createEventHub } from "./events.js";
+import { createMegaphones } from "./megaphone.js";
 import { createRouter } from "./http.js";
 import { createStaticHandler } from "./static.js";
 import { createDownloadHandler } from "./downloads.js";
@@ -33,10 +34,11 @@ export function createServer(overrides = {}) {
   }
   const schema = loadSchema(overrides.schemaPath);
   const events = createEventHub();
+  const megaphones = createMegaphones({ now: config.now });
   const routes = [
     ...authRoutes({ config }),
     ...teacherRoutes({ config }),
-    ...boardRoutes({ config, schema }),
+    ...boardRoutes({ config, schema, megaphones }),
     ...adminRoutes({ config }),
   ];
   const handle = createRouter({ routes, store, config, events });

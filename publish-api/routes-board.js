@@ -94,7 +94,7 @@ function withStamped(state, revision, updatedAt) {
   return next;
 }
 
-export function boardRoutes({ config, schema }) {
+export function boardRoutes({ config, schema, megaphones }) {
   const claimLimiter = createRateLimiter({
     limit: config.claimRateLimit,
     windowMs: config.claimRateWindowMs,
@@ -116,10 +116,45 @@ export function boardRoutes({ config, schema }) {
         const klass = store.classes.byId(classId);
         const state =
           snapshot?.state && klass?.name ? { ...snapshot.state, class: { name: klass.name } } : snapshot?.state ?? null;
+        // 大喇叭是临时插播：只在有效期内的那 5 秒里挂到返回体上，
+        // 不进快照、不进 revision，老师端的乐观锁完全看不到它。
+        const flash = megaphones?.active(classId) ?? null;
+        const payload = state && flash ? { ...state, flash: { text: flash.text, until: new Date(flash.until).toISOString() } } : state;
         return sendJson(res, 200, {
           revision: snapshot?.revision ?? 0,
-          state,
+          state: payload,
           updatedAt: snapshot?.updatedAt ?? null,
+        });
+      },
+    },
+
+    {
+      method: "POST",
+      path: "/api/v1/board/megaphone",
+      auth: "user",
+      // 班主任和任课老师都能喊；只有"现在"有效，5 秒后自己消失
+      handler: async ({ body, user, store, events, sendJson, res }) => {
+        const klass = store.classes.byId(user.class_id);
+        assert(
+          !klass?.expires_at || klass.expires_at > config.now(),
+          forbidden("班级服务已到期，续期后才能广播")
+        );
+        const result = megaphones.post(user.class_id, body?.text);
+        if (!result.ok && result.code === "COOLDOWN") {
+          throw new ApiError(429, "MEGAPHONE_COOLDOWN", result.message);
+        }
+        assert(result.ok, badRequest(result.message));
+        // 借一次 revision 推送把宿主叫醒：它收到就去拉 state，flash 在那份报文里
+        const snapshot = store.snapshots.get(user.class_id);
+        const pushed = events.publish(user.class_id, {
+          revision: snapshot?.revision ?? 0,
+          updatedAt: snapshot?.updatedAt ?? null,
+        });
+        return sendJson(res, 201, {
+          ok: true,
+          text: result.text,
+          until: new Date(result.until).toISOString(),
+          pushed,
         });
       },
     },
@@ -140,6 +175,9 @@ export function boardRoutes({ config, schema }) {
         );
         const incoming = body?.state;
         assert(incoming && typeof incoming === "object", badRequest("缺少 state"));
+        // flash 是 GET 时临时拼的、不属于快照：客户端把它原样带回来就先摘掉，
+        // 否则 schema 的 additionalProperties:false 会把它当成非法字段
+        if (incoming.flash) delete incoming.flash;
 
         const existing = store.snapshots.get(user.class_id);
         applyRevisionGuard(existing, body?.ifRevision);
